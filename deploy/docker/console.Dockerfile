@@ -23,7 +23,7 @@ RUN pnpm build
 
 # ---------------------------------------------------------------- runtime
 # nginxinc/nginx-unprivileged:1.29-alpine
-FROM nginxinc/nginx-unprivileged@sha256:0c79d56aee561a1d81c63f00eee5fb5fe29279560cdc55e91425133104c7fbe6
+FROM nginxinc/nginx-unprivileged@sha256:09b0d3eda2aa592d2487f284519419015cab010d7df16cd0fe224b585fc60eb6
 
 # Rendered by the image's entrypoint with envsubst at container start, so the
 # API address is a runtime setting rather than something baked into the image.
