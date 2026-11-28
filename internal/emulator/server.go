@@ -4,44 +4,35 @@ import (
 	"context"
 	"log"
 	"net"
-	"sync"
 
 	"github.com/dimbo1324/ttron-ttr20-time-r/internal/config"
 )
 
+// Server runs one emulator Service until stopped. Its context exists from
+// construction, so a Stop that races ahead of Start is never lost: Start then
+// returns at once instead of serving forever.
 type Server struct {
 	service *Service
+	ctx     context.Context
 	cancel  context.CancelFunc
-	mu      sync.Mutex
 }
 
-func NewServer(cfg *config.EmulatorConfig, logger *log.Logger) *Server {
+func NewServer(cfg *config.EmulatorConfig, logger *log.Logger) (*Server, error) {
 	service, err := NewService(cfg, logger)
 	if err != nil {
-		if logger != nil {
-			logger.Printf("emulator service config error: %v", err)
-		}
-		cfg.CRCMode = "sum"
-		service, _ = NewService(cfg, logger)
+		return nil, err
 	}
-	return &Server{service: service}
+	ctx, cancel := context.WithCancel(context.Background())
+	return &Server{service: service, ctx: ctx, cancel: cancel}, nil
 }
 
+// Start serves until Stop is called.
 func (s *Server) Start() error {
-	ctx, cancel := context.WithCancel(context.Background())
-	s.mu.Lock()
-	s.cancel = cancel
-	s.mu.Unlock()
-	return s.service.Run(ctx)
+	return s.service.Run(s.ctx)
 }
 
 func (s *Server) Stop() {
-	s.mu.Lock()
-	cancel := s.cancel
-	s.mu.Unlock()
-	if cancel != nil {
-		cancel()
-	}
+	s.cancel()
 }
 
 func (s *Server) Service() *Service {
@@ -49,8 +40,5 @@ func (s *Server) Service() *Service {
 }
 
 func (s *Server) Addr() net.Addr {
-	if s.service == nil {
-		return nil
-	}
 	return s.service.Addr()
 }

@@ -1,59 +1,28 @@
-import { en } from "./dictionaries/en";
-import { ru } from "./dictionaries/ru";
-import {
-  defaultLocale,
-  getLocaleFromPathname,
-  isLocale,
-  LOCALE_COOKIE,
-  LOCALE_COOKIE_MAX_AGE,
-  LOCALE_NAMES,
-  LOCALE_SHORT,
-  locales,
-  withLocale,
-  type Locale,
-} from "./locales";
+import { useMemo } from "react";
+import { createFormatter, type Formatter } from "@/shared/lib/format";
+import { type Locale, usePreferences } from "@/store/preferences";
+import { type Dictionary, en } from "./en";
+import { ru } from "./ru";
 
-export {
-  defaultLocale,
-  getLocaleFromPathname,
-  isLocale,
-  LOCALE_COOKIE,
-  LOCALE_COOKIE_MAX_AGE,
-  LOCALE_NAMES,
-  LOCALE_SHORT,
-  locales,
-  withLocale,
-};
-export type { Locale };
+export type { Dictionary };
 
-/**
- * Deep-widens literal types back to their base primitive.
- *
- * `ru` is authored `as const`, which narrows every string to its exact Russian
- * wording. Used directly as `Dictionary` that would reject `en` for the sole
- * reason that it says something else — this widens the *values* while keeping
- * the *shape*, which is the actual contract every dictionary must satisfy.
- */
-type Widen<T> = T extends string
-  ? string
-  : T extends number
-    ? number
-    : T extends boolean
-      ? boolean
-      : T extends ReadonlyArray<infer U>
-        ? ReadonlyArray<Widen<U>>
-        : T extends object
-          ? { [K in keyof T]: Widen<T[K]> }
-          : T;
+export const DICTIONARIES: Record<Locale, Dictionary> = { en, ru };
 
-/** `locale` stays a real union so callers can switch on it. */
-export type Dictionary = Widen<typeof ru> & { locale: Locale };
+/** BCP 47 tags for Intl, which is stricter than our two-letter keys need. */
+const INTL_LOCALE: Record<Locale, string> = { en: "en-GB", ru: "ru-RU" };
 
-const DICTIONARIES: Record<Locale, Dictionary> = {
-  ru: ru as Dictionary,
-  en,
-};
+export const LOCALE_LABEL: Record<Locale, string> = { en: "EN", ru: "RU" };
 
-export function getDictionary(locale: Locale): Dictionary {
-  return DICTIONARIES[locale] ?? DICTIONARIES[defaultLocale];
+export interface I18n {
+  locale: Locale;
+  t: Dictionary;
+  format: Formatter;
+}
+
+export function useI18n(): I18n {
+  const locale = usePreferences((s) => s.locale);
+  return useMemo(() => {
+    const t = DICTIONARIES[locale];
+    return { locale, t, format: createFormatter(INTL_LOCALE[locale], t.units) };
+  }, [locale]);
 }

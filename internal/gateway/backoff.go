@@ -1,6 +1,10 @@
 package gateway
 
-import "time"
+import (
+	"time"
+
+	"github.com/dimbo1324/ttron-ttr20-time-r/internal/config"
+)
 
 type Backoff struct {
 	initial time.Duration
@@ -8,17 +12,17 @@ type Backoff struct {
 	current time.Duration
 }
 
-func NewBackoff(initial, max time.Duration) Backoff {
+// NewBackoff doubles from initial up to limit; a non-positive value takes the
+// gateway default, and a limit below initial is raised to it.
+func NewBackoff(initial, limit time.Duration) Backoff {
 	if initial <= 0 {
-		initial = 500 * time.Millisecond
+		initial = config.DefaultBackoffInitial
 	}
-	if max <= 0 {
-		max = 5 * time.Second
+	if limit <= 0 {
+		limit = config.DefaultBackoffMax
 	}
-	if max < initial {
-		max = initial
-	}
-	return Backoff{initial: initial, max: max, current: initial}
+	limit = max(limit, initial)
+	return Backoff{initial: initial, max: limit, current: initial}
 }
 
 func (b *Backoff) Next() time.Duration {

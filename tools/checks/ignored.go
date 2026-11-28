@@ -43,13 +43,13 @@ func runIgnored(root string, _ []string) error {
 			}
 			continue
 		}
-		if !isSource(entry) || generatedAndIgnored[entry] {
+		if !isSource(entry) {
 			continue
 		}
 		f.addf("%s is ignored by %s", entry, ignoreReason(root, entry))
 	}
 
-	headline := "source hidden from git; narrow the pattern, or record the exception in tools/checks/ignored.go:"
+	headline := "source hidden from git; narrow the ignore pattern:"
 	if err := f.err(headline); err != nil {
 		return err
 	}
@@ -57,18 +57,9 @@ func runIgnored(root string, _ []string) error {
 	return nil
 }
 
-// generatedAndIgnored is the short list of files that are source-shaped, are
-// ignored, and should be: something else rewrites them on every build.
-var generatedAndIgnored = map[string]bool{
-	// Next rewrites this on every `next dev` and `next build`, and its own
-	// template ignores it.
-	"web/next-env.d.ts": true,
-}
-
 // buildDirs are directories whose whole contents are ignored on purpose.
 var buildDirs = map[string]bool{
 	".frames":      true,
-	".next":        true,
 	"bin":          true,
 	"coverage":     true,
 	"dist":         true,

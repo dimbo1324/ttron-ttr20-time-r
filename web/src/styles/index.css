@@ -1,0 +1,93 @@
+@import "@fontsource-variable/inter";
+@import "@fontsource-variable/jetbrains-mono";
+@import "tailwindcss";
+@import "./themes.css";
+@import "./motion.css";
+
+@custom-variant dark (&:where([data-theme="midnight"], [data-theme="midnight"] *));
+
+@theme {
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono Variable", ui-monospace, SFMono-Regular, monospace;
+
+  --color-void: var(--c-void);
+  --color-canvas: var(--c-canvas);
+  --color-surface: var(--c-surface);
+  --color-raised: var(--c-raised);
+  --color-sunken: var(--c-sunken);
+  --color-hover: var(--c-hover);
+  --color-glass: var(--c-glass);
+  --color-line: var(--c-line);
+  --color-line-strong: var(--c-line-strong);
+  --color-line-focus: var(--c-line-focus);
+  --color-ink: var(--c-ink);
+  --color-ink-soft: var(--c-ink-soft);
+  --color-ink-mute: var(--c-ink-mute);
+  --color-ink-faint: var(--c-ink-faint);
+  --color-ink-inverse: var(--c-ink-inverse);
+  --color-accent: var(--c-accent);
+  --color-accent-soft: var(--c-accent-soft);
+  --color-accent-line: var(--c-accent-line);
+  --color-ok: var(--c-ok);
+  --color-warn: var(--c-warn);
+  --color-bad: var(--c-bad);
+  --color-tx: var(--c-tx);
+  --color-rx: var(--c-rx);
+  --color-err: var(--c-err);
+  --color-sys: var(--c-sys);
+}
+
+:root {
+  --dur-deck: 380ms;
+  --ease-deck: cubic-bezier(0.2, 0.9, 0.25, 1);
+  --topbar-h: 3.25rem;
+  --rail-h: 3.5rem;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+    margin: 0;
+  }
+
+  body {
+    font-family: var(--font-sans);
+    background: var(--c-void);
+    color: var(--c-ink);
+    -webkit-font-smoothing: antialiased;
+    font-feature-settings: "cv11", "ss01";
+  }
+
+  ::selection {
+    background: var(--c-accent-soft);
+  }
+
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--c-scrollbar) transparent;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--c-line-focus);
+    outline-offset: 2px;
+  }
+}
+
+/* A faint engineering grid behind the deck. */
+.blueprint {
+  background-image:
+    linear-gradient(to right, var(--c-grid) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--c-grid) 1px, transparent 1px);
+  background-size: 32px 32px;
+}
+
+.glass {
+  background: var(--c-glass);
+  backdrop-filter: blur(14px);
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}

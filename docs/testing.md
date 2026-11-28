@@ -1,132 +1,110 @@
-# Testing
+# Тестирование
 
-469 Go tests across 69 files, and 33 Jest suites for the console. Both run on
-every push; see [CI](ci.md).
+[English](en/testing.md) · **Русский**
 
-## Running them
+Около 500 тестов Go в 74 файлах и около 180 тестов Vitest для консоли. Оба
+набора запускаются при каждом push; см. [CI](ci.md).
+
+## Запуск
 
 ```sh
 go test ./...
-go test -race ./...
+go test -race ./...          # нужен cgo; вариант в контейнере — в CI
 pnpm --dir web test
+pnpm --dir web test:cov      # с порогами покрытия
 ```
 
-Everything a release gate checks, in one command:
+Всё, что проверяет гейт релиза, одной командой:
 
 ```sh
 go run ./tools/checks release
 ```
 
-## What is covered
+## Что покрыто
 
-**The protocol core.** Additive checksum and CRC-16/Modbus, including vectors
-and mode-parsing edges. Frame encode and decode, invalid lengths, truncated
-checksums, and every typed validation error. The streaming parser against
-fragmentation, noise before the start byte, several frames in one chunk,
-recovery after an invalid frame, and the maximum-size guard. Read-time and
-read-identity request and response parsing, including timestamps of the wrong
-length and the wrong shape. Codec helpers, including a response carrying the
-wrong command.
+**Ядро протокола.** Аддитивная сумма и CRC-16/Modbus на фиксированных векторах,
+кодирование и декодирование кадров со всеми типизированными ошибками, потоковый
+парсер при фрагментации, шуме, нескольких кадрах в куске и ресинхронизации,
+нагрузка read-time и read-identity, кодек.
 
-**The gateway's reasoning**, each package against a table rather than a live
-device: schedule instants for both modes across restarts, the retry policy's
-budget and backoff, skew classification on a median with drift and its fit,
-health hysteresis and latency percentiles, and the device inventory's parsing
-and defaults.
+**Логика шлюза** — каждый пакет таблицей входных данных, без живого устройства:
+моменты опроса в обоих режимах, бюджет и отсрочка повторов, классификация
+расхождения по медиане, дрейф с аппроксимацией и минимальным окном,
+гистерезис состояния и перцентили задержки, реестр устройств.
 
-**The services.** Emulator behaviour under every fault mode, its history and
-its status counters. Gateway polling, timeouts, backoff, reconnects, history
-and counters. A `-race` test that hammers `UpdateSettings` from four
-goroutines while the gateway is polling, because settings that can be changed
-mid-poll are exactly the kind of thing that is fine until it is not.
+**Сервисы.** Эмулятор во всех режимах неисправностей, его журнал и счётчики;
+`Stop` до `Start` и отклонённая конфигурация. Опрос шлюза, таймауты, отсрочка,
+переподключения, изменение настроек на ходу из нескольких горутин и
+одновременный `Stop` от нескольких вызывающих. Автономный клиент на устройстве в
+памяти: успех, повторы, таймауты, отмена.
 
-**The adapters.** Both gRPC control APIs. The shared mapper. HTTP DTO
-nil-safety, UTC timestamp formatting, and status, checksum and direction
-mapping. Handlers, the error envelope, CORS, readiness, metrics, the merged
-events feed, controls, security headers, JSON body limits, malformed JSON and
-invalid limits. The export endpoints: download envelopes, CSV escaping, source
-validation, method validation and limit validation.
+**Адаптеры.** Оба gRPC API и их отображение; HTTP DTO, обработчики, конверт
+ошибок, экспорт, лимиты и размер тела; цепочка middleware (id запросов,
+защитные заголовки, восстановление после паники, CORS, логирование и метрики);
+реестр метрик, включая ограничение числа рядов и конкурентный доступ; запуск,
+обслуживание и мягкая остановка HTTP-сервера; бинарник health-check.
 
-**Everything else that has been wrong once.** Config loading and validation.
-Lifecycle cancellation and error propagation. Stable event-ring IDs and
-snapshot copying. Runtime logging helpers and the cleanup dry-run. Hex dump
-formatting. The repository's own checks, including the coverage profile merge
-— a bug that made a well-tested module report six percent.
+**Инфраструктура репозитория.** Загрузка и проверка конфигурации, группы
+жизненного цикла и коды выхода, кольцо событий, логирование, hex-дампы и
+собственные проверки репозитория.
 
-**The console.** The browser-side protocol implementation against the same
-vectors the Go core is tested with, the bench engine, the telemetry seam from
-both sources, the API client and its zod parsers, the `/upstream` proxy route
-(address resolution, query strings, methods, hop-by-hop headers, and the bare
-502 that a dead upstream has to produce), the stores, and the components.
+**Консоль.**
 
-## Coverage
+- `domain/` — TypeScript-кодек FT1.2 на тех же векторах, что и Go, математика
+  мониторинга (медиана, перцентили, наименьшие квадраты, расписание, часы,
+  автомат состояния) и движок стенда с подменяемым генератором случайных чисел:
+  все неисправности, тайминги повторов, переподключения, чтение паспорта, id
+  событий и границы журнала.
+- `api/` — клиент на поддельном `fetch`: конверты, определение недоступности,
+  сетевые сбои, проверка формы ответа.
+- `telemetry/` — обе проекции и все преобразования управления.
+- `store/` — стор стенда с подменяемыми часами и опросчик API: частичные
+  сбои, одиночный refresh, отбрасывание устаревших ответов после сброса,
+  отложенная и откатываемая запись неисправностей, ошибки настроек, язык по
+  умолчанию.
+- `shell/` — правила навигации (клавиши, переход по кругу, жесты, сетка).
+- `app/` — приложение целиком в jsdom: навигация клавишами и колесом, сетка,
+  темы и язык, цикл стенда на обзоре и в мониторе, сценарии неисправностей,
+  настройки шлюза, анализатор, калькулятор сумм и живой источник при
+  недоступном API.
+
+## Покрытие
 
 ```sh
 make reports
 go run ./tools/checks coverage --min 70
 ```
 
-A little over **77%** of hand-written Go statements at the time of writing,
-against a floor of 70% enforced in CI. Generated protobuf is counted
-separately: it is nearly a quarter of the statements in this module, and
-folding it in produces a number that moves when the schema changes rather than
-when the tests do.
+Go: около **84 %** инструкций написанного вручную кода при нижней границе
+70 %. Сгенерированный protobuf считается отдельно, иначе число менялось бы
+вместе со схемой, а не с тестами.
 
-The floor is a floor rather than a ratchet. A number that must never fall
-turns every refactor into a negotiation with the metric; a floor says only
-that the suite has not quietly stopped covering the code.
+Консоль: около **95 %** строк; Vitest падает при покрытии ниже 80 % строк,
+инструкций и функций или 75 % ветвлений.
 
-The profile is measured with `-coverpkg=./...` so that a package counts as
-covered by whichever test exercises it — without it, `internal/api/http/metrics`
-read 0% while being exercised on every request in the handler tests. That flag
-has a cost the summary has to undo: every test binary then reports on every
-package, so each span appears once per binary, and summing them turns 4,700
-statements into 122,000. The coverage subcommand folds repeated spans, keeping
-the highest count, before it counts anything.
+Профиль Go снимается с `-coverpkg=./...`, чтобы пакет считался покрытым любым
+тестом, который его выполняет. Тогда каждый тестовый бинарник сообщает обо всех
+пакетах, и команда `coverage` перед подсчётом объединяет повторяющиеся участки.
 
 ## Docker
 
 ```sh
-docker compose config
-docker compose build
-docker compose up -d
-```
-
-```sh
-curl http://127.0.0.1:8080/health
+docker compose up -d --build --wait
 curl http://127.0.0.1:8080/api/v1/ready
-curl http://127.0.0.1:8080/api/v1/overview
-curl http://127.0.0.1:8080/api/v1/events
-curl http://127.0.0.1:8080/api/v1/gateway/fleet
-curl http://127.0.0.1:8080/metrics
-curl http://127.0.0.1:3000/en
-curl http://127.0.0.1:3000/upstream/api/v1/gateway/fleet
-```
-
-The last one matters more than it looks: it goes through the console's own
-proxy, which is the only check that `FT12_API_URL` is read at run time rather
-than baked into the image at build time.
-
-```sh
+curl http://127.0.0.1:3000/healthz
+curl http://127.0.0.1:3000/upstream/api/v1/health
 docker compose down -v
 ```
 
-## Manual smoke
+Последний запрос идёт через прокси nginx консоли — путём браузера.
 
-Worth doing before a release, in a browser:
+## Ручной смоук
 
-- client and emulator in `sum` and in `crc16`; gateway and emulator likewise;
-- every fault mode switched on from the console and its effect visible in the
-  monitor;
-- the bench and the live source showing the same page with different numbers;
-- the live source with the API stopped — the console must name the missing
-  processes, not render zeros;
-- RU and EN, and the reference page in both;
-- no text overflow, no body-level horizontal scroll, and no overlapping
-  elements on the dashboard, monitor and gateway views.
+Перед релизом, в браузере:
 
-## Fuzzing
-
-`make test-fuzz` documents the current entrypoint status. Fuzzing is not part
-of the gate because no stable corpus is configured for this milestone; the
-frame decoder and the streaming parser are the two places it would pay.
+- оба источника данных, обе темы и оба языка на каждой карточке;
+- каждый сценарий неисправностей с карточки эмулятора и его след в мониторе;
+- живой источник при остановленном API — консоль должна сказать об этом, а не
+  показать нули;
+- навигация клавиатурой, колесом и касанием, сетка карточек;
+- нет переполнения текста и наложений при ширине 1280 px и на телефоне.

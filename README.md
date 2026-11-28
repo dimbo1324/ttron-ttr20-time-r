@@ -1,31 +1,32 @@
-# TTRON TTR20 Time / FT1.2 Protocol Platform
+# TTRON TTR20 Time / платформа протокола FT1.2
+
+[English](README.en.md) · **Русский**
 
 [![CI](https://github.com/dimbo1324/ttron-ttr20-time-r/actions/workflows/ci.yml/badge.svg)](https://github.com/dimbo1324/ttron-ttr20-time-r/actions/workflows/ci.yml)
 [![Security](https://github.com/dimbo1324/ttron-ttr20-time-r/actions/workflows/security.yml/badge.svg)](https://github.com/dimbo1324/ttron-ttr20-time-r/actions/workflows/security.yml)
 
-A bench for an industrial time-reading protocol. It runs a TCP device
-emulator, a gateway that polls it over an FT1.2-like wire format, a gRPC
-control plane, an HTTP/JSON API, and a web console that shows the whole
-exchange frame by frame.
+Стенд для промышленного протокола чтения времени. В нём работают TCP-эмулятор
+устройства, шлюз, который опрашивает его по FT1.2-подобному протоколу,
+плоскость управления gRPC, HTTP/JSON API и веб-консоль, показывающая весь обмен
+кадр за кадром.
 
-![The console reading a running Go stack](docs/media/live-overview.png)
+![Карточка «Обзор» консоли](docs/media/overview.png)
 
-## The brief
+## Задание
 
-> Write a program in Go that, on the fifth second of every minute, reads the
-> device's date and time over FT1.2 through a TTR20 teleport, and logs it.
+> Написать программу на Go, которая каждую пятую секунду минуты вычитывает
+> время прибора с датой и выводит его в лог — по FT1.2 через телепорт ТТР20.
 
 ```sh
 go run ./cmd/ft12-gateway
 ```
 
-With no flags, that is exactly what it does: the shipped default is an aligned
-schedule of one minute at an offset of five seconds. Everything else in this
-repository is scope taken on deliberately, to make the answer a bench someone
-can learn the protocol on rather than a script — see
-[the roadmap](docs/roadmap.md) for the line between the two.
+Без флагов программа делает именно это: расписание по умолчанию —
+выровненное, интервал одна минута, смещение пять секунд. Всё остальное в
+репозитории — сознательно взятый объём, чтобы ответом был стенд для изучения
+протокола, а не скрипт; граница описана в [дорожной карте](docs/roadmap.md).
 
-## Quick start
+## Быстрый старт
 
 ```sh
 docker compose up --build
@@ -33,85 +34,84 @@ docker compose up --build
 
 | | |
 | --- | --- |
-| Console | `http://localhost:3000/en` (or `/ru`) |
-| API health | `http://localhost:8080/health` |
-| API readiness | `http://localhost:8080/api/v1/ready` |
-| Metrics | `http://localhost:8080/metrics` |
+| Консоль | `http://localhost:3000` |
+| Health API | `http://localhost:8080/health` |
+| Готовность API | `http://localhost:8080/api/v1/ready` |
+| Метрики | `http://localhost:8080/metrics` |
 
-Stop it:
+Остановить:
 
 ```sh
 docker compose down -v
 ```
 
-The console opens on the **bench** — a working model of the device, the line
-and the gateway running in the browser, which needs no backend at all. Flip
-the switch in the header to **Live stack** and the same page reads the Go
-services that Compose just started. [Take the tour](docs/tour.md).
+Консоль открывается на **стенде** — работающей модели устройства, линии и шлюза
+прямо в браузере, без бэкенда. Переключите источник в шапке на **«Живой»**, и те
+же карточки начнут читать Go-сервисы, только что запущенные Compose. Подробнее —
+в [Веб-консоли](docs/console.md).
 
-## What is in here
+## Что внутри
 
 ```mermaid
 flowchart LR
-  Browser["Browser"] --> Console["ft12-console<br/>Next.js"]
+  Browser["Браузер"] --> Console["ft12-console<br/>React + nginx"]
   Console -- "/upstream/*" --> API["ft12-api<br/>HTTP/JSON"]
   API -- gRPC --> EmulatorCtl["EmulatorService"]
   API -- gRPC --> GatewayCtl["GatewayService"]
   EmulatorCtl --- Emulator["ft12-emulator"]
   GatewayCtl --- Gateway["ft12-gateway"]
-  Gateway -- "FT1.2 over TCP" --> Emulator
+  Gateway -- "FT1.2 по TCP" --> Emulator
 ```
 
-The device data path and the control surface are separate: FT1.2 frames only
-ever travel between the gateway and the device, and everything a human touches
-goes the other way round through gRPC and HTTP.
+Путь данных устройства и поверхность управления разделены: кадры FT1.2 ходят
+только между шлюзом и устройством, а всё, к чему прикасается человек, идёт
+другим путём — через gRPC и HTTP.
 
-**Protocol core** (`internal/protocol`) — the FT1.2-like variable-length
-frame, additive and CRC-16/Modbus checksums, a streaming parser for fragmented
-TCP, and a command registry carrying read-time and read-identity. It depends
-on nothing but the standard library.
+**Ядро протокола** (`internal/protocol`) — FT1.2-подобный кадр переменной
+длины, аддитивная сумма и CRC-16/Modbus, потоковый парсер для
+фрагментированного TCP, реестр команд read-time и read-identity. Зависит только
+от стандартной библиотеки.
 
-**Emulator** (`cmd/ft12-emulator`) — a TCP device with fault modes: a late
-answer, a broken checksum on a share of answers, an answer arriving in pieces,
-silence, and a connection dropped after the request.
+**Эмулятор** (`cmd/ft12-emulator`) — TCP-устройство с неисправностями: поздний
+ответ, испорченная сумма в доле ответов, ответ по частям, молчание, обрыв
+соединения после запроса.
 
-**Gateway** (`cmd/ft12-gateway`) — the polling service, and the part that
-reasons rather than only performs:
+**Шлюз** (`cmd/ft12-gateway`) — служба опроса, которая не только выполняет, но
+и рассуждает:
 
-- wall-clock **aligned scheduling**, so poll instants survive restarts and
-  reconnects instead of drifting by however long each reply took;
-- **in-session retries** kept separate from reconnects — a frame error is
-  retried on the same connection, the link is dropped only on a transport
-  failure;
-- **clock skew** classified on a median rather than the last sample, with a
-  least-squares drift rate and the R² of that fit;
-- **device health** with hysteresis and latency percentiles, so one slow poll
-  is not an outage;
-- a **device inventory**, so one gateway polls a fleet, each device with its
-  own schedule and thresholds.
+- **выровненное расписание** по настенному времени — моменты опроса переживают
+  перезапуски и не уплывают на время ответа;
+- **повторы в сессии** отдельно от переподключений — ошибка кадра повторяется в
+  том же соединении, связь рвётся только при сбое транспорта;
+- **расхождение часов** оценивается по медиане, с дрейфом по методу наименьших
+  квадратов и его R²;
+- **состояние устройства** с гистерезисом и перцентилями задержки — один
+  медленный опрос не авария;
+- **реестр устройств** — один шлюз опрашивает парк, у каждого устройства своё
+  расписание и пороги.
 
-**Control plane** (`cmd/ft12-api`, `internal/api`) — gRPC between services,
-HTTP/JSON outward. Status, the rolling history windows, the fleet, event
-export as JSON and CSV, and settings that reconfigure a gateway that is
-already polling.
+**Плоскость управления** (`cmd/ft12-api`, `internal/api`) — gRPC между
+сервисами, HTTP/JSON наружу. Статус, скользящие окна истории, парк, экспорт
+событий в JSON и CSV и настройки, перенастраивающие уже работающий шлюз.
 
-**Console** (`web/`) — Next.js, TypeScript, Russian and English. A frame
-analyzer, an exchange monitor, a dashboard, fault controls, gateway settings,
-and a protocol reference written from first principles.
+**Консоль** (`web/`) — Vite, React, TypeScript, Tailwind и Zustand;
+горизонтальная колода карточек с темами «Полночь» и «Бумага», на русском и
+английском. Обзор, монитор обмена, настройки шлюза, управление неисправностями,
+анализатор кадров и справка по протоколу с нуля.
 
-**The repository's own checks** (`tools/checks`) — dependency boundaries read
-from the real import graph, formatting, documentation links, artefact cleanup
-and a release gate, as one Go command.
+**Собственные проверки репозитория** (`tools/checks`) — границы зависимостей по
+реальному графу импортов, форматирование, ссылки в документации, очистка
+артефактов и гейт релиза одной Go-командой.
 
-## Local development
+## Локальная разработка
 
 ```sh
-go run ./tools/checks release   # format, boundaries, doc links, vet, test, build
+go run ./tools/checks release   # формат, границы, ссылки, vet, тесты, сборка
 go test ./...
-make verify
+pnpm --dir web check            # типы, Biome, Vitest, сборка консоли
 ```
 
-Run the services by hand, each in its own terminal:
+Сервисы вручную, каждый в своём терминале:
 
 ```sh
 go run ./cmd/ft12-emulator -listen 127.0.0.1:9000 -grpc-listen 127.0.0.1:9100
@@ -119,85 +119,83 @@ go run ./cmd/ft12-gateway  -target 127.0.0.1:9000 -grpc-listen 127.0.0.1:9200
 go run ./cmd/ft12-api      -http-listen 127.0.0.1:8080 -emulator-grpc 127.0.0.1:9100 -gateway-grpc 127.0.0.1:9200
 ```
 
-The console:
+Консоль:
 
 ```sh
 pnpm --dir web install
 pnpm --dir web dev
 ```
 
-See [Development](docs/development.md) for the full set, including coverage
-and the frontend checks.
+Затем откройте `http://localhost:3000`. Полный набор команд — в
+[Разработке](docs/development.md).
 
-## Service ports
+## Порты
 
-| Service | Purpose | Host port |
+| Сервис | Назначение | Порт |
 | --- | --- | --- |
-| `ft12-emulator` | FT1.2-like TCP data path | `9000` |
-| `ft12-emulator` | gRPC control | `9100` |
-| `ft12-gateway` | gRPC control | `9200` |
-| `ft12-api` | HTTP/JSON API, health, readiness, metrics | `8080` |
-| `ft12-console` | web console | `3000` |
-| `prometheus` | optional metrics scrape profile | `9090` |
+| `ft12-emulator` | TCP-канал FT1.2 | `9000` |
+| `ft12-emulator` | управление gRPC | `9100` |
+| `ft12-gateway` | управление gRPC | `9200` |
+| `ft12-api` | HTTP/JSON API, health, готовность, метрики | `8080` |
+| `ft12-console` | веб-консоль | `3000` |
+| `prometheus` | необязательный профиль метрик | `9090` |
 
-## Project structure
+## Структура
 
 ```text
-cmd/        command entrypoints
-internal/   protocol core, services, API adapters, config, platform helpers
-proto/      protobuf/gRPC contract sources
-web/        the Next.js console
-deploy/     Dockerfiles and observability assets
-docs/       architecture, protocol, operations, release, the visual tour
-tools/      the repository's own checks, and the documentation's screenshots
-examples/   frames, HTTP calls, device inventories
-legacy/     retained reference implementations
-task/       the original assignment documents
+cmd/        точки входа команд
+internal/   ядро протокола, сервисы, адаптеры API, конфигурация, платформа
+proto/      исходники контрактов protobuf/gRPC
+web/        консоль на Vite + React
+deploy/     Dockerfile, конфигурация nginx и наблюдаемости
+docs/       документация (русская; английская — в docs/en/)
+tools/      проверки репозитория и скрипт скриншотов
+examples/   кадры, HTTP-вызовы, реестры устройств
+legacy/     старые реализации для сравнения
+task/       материалы исходного задания
 ```
 
-## Documentation
+## Документация
 
-Start with the [documentation index](docs/index.md), or:
+Документация двуязычная: русский — основной язык, английская версия — в
+`docs/en/` и файлах `*.en.md`. Начните с [оглавления](docs/index.md) или:
 
 | | |
 | --- | --- |
-| [Tour](docs/tour.md) | what the console looks like and does |
-| [Architecture](docs/architecture.md) | services, boundaries, and what depends on what |
-| [Protocol](docs/protocol.md) | the frame format, checksums, commands, the time-zone trap |
-| [Gateway](docs/gateway.md) | schedules, retries, inventories |
-| [Emulator](docs/emulator.md) | the device and its fault modes |
-| [HTTP API](docs/http-api.md) | endpoints, status shapes, exports |
-| [gRPC API](docs/grpc-api.md) | the internal control plane |
-| [Console](docs/console.md) | the two sources, and what live mode can change |
-| [Docker](docs/docker.md) | the Compose stack, the proxy, the images |
-| [CI](docs/ci.md) | what runs on every push |
-| [Development](docs/development.md) | commands, checks, coverage |
-| [Testing](docs/testing.md) | what is covered, and how to run it |
-| [Observability](docs/observability.md) | health, readiness, metrics |
-| [Troubleshooting](docs/troubleshooting.md) | the failures that actually happen |
-| [Release](docs/release.md) | cutting a version |
-| [Security notes](docs/security-notes.md) | what is and is not hardened |
-| [Roadmap](docs/roadmap.md) | delivered, and deliberately not built |
+| [Архитектура](docs/architecture.md) | сервисы, границы, зависимости |
+| [Протокол](docs/protocol.md) | формат кадра, суммы, команды, часовой пояс |
+| [Шлюз](docs/gateway.md) | расписания, повторы, реестр устройств |
+| [Эмулятор](docs/emulator.md) | устройство и его неисправности |
+| [HTTP API](docs/http-api.md) | эндпоинты, формы статуса, экспорт |
+| [gRPC API](docs/grpc-api.md) | внутренняя плоскость управления |
+| [Консоль](docs/console.md) | колода карточек, источники данных, темы |
+| [Docker](docs/docker.md) | стек Compose, прокси, образы |
+| [CI](docs/ci.md) | что запускается при каждом push |
+| [Разработка](docs/development.md) | команды, проверки, покрытие |
+| [Тестирование](docs/testing.md) | что покрыто и как запускать |
+| [Наблюдаемость](docs/observability.md) | health, готовность, метрики |
+| [Неполадки](docs/troubleshooting.md) | сбои, которые реально случаются |
+| [Выпуск версии](docs/release.md) | как выпустить релиз |
+| [Безопасность](docs/security-notes.md) | что защищено и что нет |
+| [Дорожная карта](docs/roadmap.md) | сделанное и сознательно не сделанное |
 
-## Safety and production notes
+## Безопасность и ограничения
 
-This is a simulation, learning and portfolio platform. It is not certified for
-control of real industrial equipment. There is no authentication, TLS,
-persistence, secrets management or hardened deployment profile. Do not expose
-the API, the gRPC ports or the emulator's TCP port to untrusted networks
-without additional review and hardening.
+Это платформа для моделирования, обучения и портфолио; она не сертифицирована
+для управления реальным промышленным оборудованием. Нет аутентификации, TLS,
+хранения данных, управления секретами и защищённого профиля развёртывания. Не
+открывайте API, порты gRPC и TCP-порт эмулятора в недоверенную сеть без
+дополнительной проверки и защиты.
 
-Exported JSON and CSV may contain protocol diagnostic data, raw frame hex,
-endpoint addresses and service counters. Treat them as local troubleshooting
-artefacts.
+Экспортированные JSON и CSV могут содержать диагностику протокола, сырой hex
+кадров, адреса и счётчики — это локальные артефакты для отладки.
 
-## Contributing and security
+## Участие и безопасность
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for setup and the quality gates, and
-[SECURITY.md](SECURITY.md) for reporting guidance and the current security
-scope.
+Подготовка и проверки качества — в [CONTRIBUTING.md](CONTRIBUTING.md), порядок
+сообщения о проблемах безопасности — в [SECURITY.md](SECURITY.md).
 
-## License
+## Лицензия
 
-MIT. See [LICENSE](LICENSE). Third-party dependencies are managed through
-`go.mod`, `go.sum` and `web/pnpm-lock.yaml`.
+MIT, см. [LICENSE](LICENSE). Сторонние зависимости управляются через `go.mod`,
+`go.sum` и `web/pnpm-lock.yaml`.

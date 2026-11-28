@@ -1,0 +1,87 @@
+/*
+ * Two monochrome themes. Everything is black, navy, grey and white; the three
+ * state hues are desaturated far enough to read as tints rather than colours.
+ */
+
+/* Midnight: near-black canvas, navy surfaces, ice-white type. */
+:root,
+[data-theme="midnight"] {
+  color-scheme: dark;
+
+  --c-void: #04060c;
+  --c-canvas: #070b16;
+  --c-surface: #0c1323;
+  --c-raised: #111a2f;
+  --c-sunken: #060a14;
+  --c-hover: rgba(200, 214, 242, 0.05);
+  --c-glass: rgba(9, 14, 28, 0.86);
+
+  --c-line: rgba(200, 214, 242, 0.08);
+  --c-line-strong: rgba(200, 214, 242, 0.16);
+  --c-line-focus: rgba(200, 214, 242, 0.42);
+
+  --c-ink: #e9eef8;
+  --c-ink-soft: #a9b3c8;
+  --c-ink-mute: #6f7a92;
+  --c-ink-faint: rgba(169, 179, 200, 0.32);
+  --c-ink-inverse: #070b16;
+
+  --c-accent: #c9d6f2;
+  --c-accent-soft: rgba(201, 214, 242, 0.1);
+  --c-accent-line: rgba(201, 214, 242, 0.3);
+
+  --c-ok: #8fb5a2;
+  --c-warn: #c4b083;
+  --c-bad: #cc9191;
+  --c-tx: #c9d6f2;
+  --c-rx: #8d9cc0;
+  --c-err: #cc9191;
+  --c-sys: #6f7a92;
+
+  --c-grid: rgba(200, 214, 242, 0.03);
+  --c-scrollbar: rgba(169, 179, 200, 0.22);
+
+  --shadow-card: 0 24px 60px -24px rgba(0, 0, 0, 0.8), 0 0 0 1px var(--c-line);
+  --shadow-pop: 0 16px 40px -12px rgba(0, 0, 0, 0.7);
+}
+
+/* Paper: white and grey surfaces, deep navy type and accent. */
+[data-theme="paper"] {
+  color-scheme: light;
+
+  --c-void: #e7e9ee;
+  --c-canvas: #eef0f4;
+  --c-surface: #ffffff;
+  --c-raised: #f6f7f9;
+  --c-sunken: #f1f3f6;
+  --c-hover: rgba(15, 26, 54, 0.045);
+  --c-glass: rgba(255, 255, 255, 0.9);
+
+  --c-line: #e1e4ea;
+  --c-line-strong: #c9ced8;
+  --c-line-focus: #6b7690;
+
+  --c-ink: #0f1a36;
+  --c-ink-soft: #46506a;
+  --c-ink-mute: #737c90;
+  --c-ink-faint: rgba(70, 80, 106, 0.4);
+  --c-ink-inverse: #ffffff;
+
+  --c-accent: #13234a;
+  --c-accent-soft: rgba(19, 35, 74, 0.07);
+  --c-accent-line: rgba(19, 35, 74, 0.28);
+
+  --c-ok: #3c6b55;
+  --c-warn: #7d6526;
+  --c-bad: #8f3f3f;
+  --c-tx: #13234a;
+  --c-rx: #5a6788;
+  --c-err: #8f3f3f;
+  --c-sys: #8a93a6;
+
+  --c-grid: rgba(15, 26, 54, 0.035);
+  --c-scrollbar: rgba(15, 26, 54, 0.2);
+
+  --shadow-card: 0 20px 48px -24px rgba(15, 26, 54, 0.25), 0 0 0 1px var(--c-line);
+  --shadow-pop: 0 14px 36px -14px rgba(15, 26, 54, 0.3);
+}

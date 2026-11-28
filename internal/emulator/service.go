@@ -39,14 +39,11 @@ func NewService(cfg *config.EmulatorConfig, logger *log.Logger) (*Service, error
 	if err != nil {
 		return nil, err
 	}
-	if cfg.RecentSize <= 0 {
-		cfg.RecentSize = 100
-	}
 	fault := FaultModeFromConfig(cfg)
 	s := &Service{
 		cfg:      cfg,
 		mode:     mode,
-		wire:     codec.New(mode, 0x00, byte(cfg.AdapterAddr&0xFF)),
+		wire:     codec.ForAdapter(mode, cfg.AdapterAddr),
 		logger:   logger,
 		fault:    fault,
 		now:      time.Now,

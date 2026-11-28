@@ -1,8 +1,12 @@
-# Examples
+# Примеры
 
-This directory contains copyable local examples. They are intentionally
-secret-free and suitable for development demos.
+[English](README.en.md) · **Русский**
 
-- [curl examples](curl-examples.md)
-- [frame dumps](frame-dumps.md)
-- [local env example](local.env.example)
+Готовые к копированию локальные примеры. В них нет секретов, они подходят для
+демонстраций при разработке.
+
+- [Примеры curl](curl-examples.md)
+- [Дампы кадров](frame-dumps.md)
+- [Пример локального окружения](local.env.example)
+- `devices.example.json` — полный список полей реестра устройств
+- `devices.demo.json` — три устройства, одно направлено на закрытый порт

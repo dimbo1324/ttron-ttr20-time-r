@@ -1,42 +1,44 @@
-# Frame Dumps
+# Дампы кадров
 
-The active wire format is:
+[English](frame-dumps.en.md) · **Русский**
+
+Формат кадра на линии:
 
 ```text
 0x68 | LEN | 0x68 | CONTROL | ADDRESS | DATA... | CHECKSUM | 0x16
 ```
 
-## Read-Time Request, sum mode
+## Запрос read-time, режим sum
 
 ```text
 68 03 68 00 01 01 02 16
 ```
 
-Checksum details:
+Контрольная сумма:
 
 ```text
 00 + 01 + 01 = 02
 ```
 
-## Read-Time Request, crc16 mode
+## Запрос read-time, режим crc16
 
 ```text
 68 03 68 00 01 01 90 20 16
 ```
 
-CRC details:
+CRC:
 
 ```text
-CRC16/Modbus over 00 01 01 = 0x2090
-wire order = 90 20
+CRC16/Modbus по 00 01 01 = 0x2090
+порядок на линии = 90 20
 ```
 
-## Example Read-Time Response Payload
+## Пример полезной нагрузки ответа read-time
 
-Timestamp payload for `2026-06-04 15:04:05`:
+Метка времени `2026-06-04 15:04:05`:
 
 ```text
 01 32 30 32 36 2d 30 36 2d 30 34 20 31 35 3a 30 34 3a 30 35
 ```
 
-The first byte is command `0x01`; the remaining bytes are ASCII timestamp text.
+Первый байт — команда `0x01`, остальные — ASCII-текст метки времени.

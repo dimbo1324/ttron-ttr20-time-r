@@ -1,16 +1,18 @@
 # HTTP API
 
-A thin HTTP/JSON adapter for the console and for local tooling. The business
-logic stays in the emulator and gateway services behind the gRPC control
-plane; this layer maps DTOs and nothing else.
+[English](en/http-api.md) · **Русский**
 
-## Run
+Тонкий HTTP/JSON-адаптер для консоли и локальных инструментов. Бизнес-логика
+остаётся в сервисах эмулятора и шлюза за плоскостью управления gRPC; этот слой
+только отображает DTO.
 
-```powershell
+## Запуск
+
+```sh
 go run ./cmd/ft12-api -http-listen 127.0.0.1:8080 -emulator-grpc 127.0.0.1:9100 -gateway-grpc 127.0.0.1:9200
 ```
 
-## Endpoints
+## Эндпоинты
 
 - `GET /health`
 - `GET /api/v1/health`
@@ -37,44 +39,40 @@ go run ./cmd/ft12-api -http-listen 127.0.0.1:8080 -emulator-grpc 127.0.0.1:9100 
 - `GET /api/v1/export/emulator-status.json`
 - `GET /api/v1/export/gateway-status.json`
 
-## Gateway Status
+## Статус шлюза
 
-`GET /api/v1/gateway/status` returns the flat connection counters plus five
-nested sections that describe how the gateway is behaving, not just whether it
-is up:
+`GET /api/v1/gateway/status` возвращает плоские счётчики соединения и пять
+вложенных разделов о том, *как* работает шлюз:
 
-- `schedule` — poll timing: `mode` (`interval` or `aligned`), `intervalMs`,
-  `offsetMs`, and `nextPollAt`.
-- `retry` — the in-session retry budget (`attempts`, `delayMs`, `maxDelayMs`)
-  and how much of it has been spent (`totalRetries`, `exhaustedPolls`).
-- `clock` — the measured device clock. `skewMs` is signed: positive means the
-  device reads ahead of the gateway. `medianSkewMs` is what `state`
-  (`unknown` / `ok` / `warn` / `critical`) is judged on, because a single
-  sample carries the whole round trip. `driftPerDayMs` is a least-squares rate
-  over the sample window and `driftFit` is its R², so a rate with a poor fit
-  can be recognised as noise.
-- `health` — reachability with hysteresis (`state`, `availability`,
-  `consecutiveFailures`, the `degradeAfter` / `offlineAfter` / `recoverAfter`
-  policy) and the latency percentiles the decision was made on.
-- `identity` — the nameplate the read-identity probe found. `supported` goes
-  false for a device that answers the probe with a plain acknowledgement.
+- `schedule` — время опроса: `mode` (`interval` или `aligned`), `intervalMs`,
+  `offsetMs`, `nextPollAt`.
+- `retry` — бюджет повторов в сессии (`attempts`, `delayMs`, `maxDelayMs`) и его
+  расход (`totalRetries`, `exhaustedPolls`).
+- `clock` — измеренные часы устройства. `skewMs` со знаком: плюс — устройство
+  спешит. `state` (`unknown` / `ok` / `warn` / `critical`) оценивается по
+  `medianSkewMs`, потому что один замер несёт в себе весь круговой путь.
+  `driftPerDayMs` — скорость по методу наименьших квадратов, `driftFit` — её R²;
+  дрейф определяется только по окну не короче одной минуты.
+- `health` — доступность с гистерезисом (`state`, `availability`,
+  `consecutiveFailures`, политика `degradeAfter` / `offlineAfter` /
+  `recoverAfter`) и перцентили задержки.
+- `identity` — паспорт устройства из ответа read-identity. `supported`
+  становится `false`, если устройство отвечает на запрос простым ACK.
 
-Every duration in these sections is milliseconds. `clock.state` and
-`health.state` are always a named state, never an empty string.
+Все длительности — в миллисекундах. `clock.state` и `health.state` всегда
+содержат имя состояния, а не пустую строку.
 
-## Gateway Fleet
+## Парк устройств
 
-`GET /api/v1/gateway/fleet` returns `summary` — device counts by health and
-clock state, plus `worstClockSkewMs` and `worstClockDeviceId` — and `devices`,
-an array of the same status objects.
+`GET /api/v1/gateway/fleet` возвращает `summary` — число устройств по состоянию
+и часам, а также `worstClockSkewMs` и `worstClockDeviceId` — и `devices`,
+массив тех же объектов статуса. Шлюз без реестра сообщает парк из одного
+устройства.
 
-A gateway started without a device inventory reports a fleet of one, so a
-consumer renders the same view in either configuration and never has to ask
-which mode the gateway is in.
+## Настройки шлюза
 
-## Gateway Settings
-
-`PUT /api/v1/gateway/settings` reconfigures a gateway that may be mid-poll:
+`PUT /api/v1/gateway/settings` перенастраивает шлюз, даже если он сейчас
+опрашивает:
 
 ```json
 {
@@ -92,51 +90,43 @@ which mode the gateway is in.
 }
 ```
 
-The reply carries `settings` -- what was actually applied, which is not always
-what was asked for, since the retry policy fills in its own maximum backoff --
-and `status`, so a consumer redraws without a second round trip.
+Ответ содержит `settings` — то, что реально применено (политика повторов
+дополняет максимальную отсрочку сама), — и `status`, чтобы клиенту не делать
+второй запрос.
 
-The whole configuration is sent, not a patch. A partial update needs a field
-mask to tell "leave this alone" apart from "set this to zero", and on a control
-plane with one operator that machinery is not repaid.
+Свойства, на которые можно опираться:
 
-Three properties worth relying on:
+- **Всё или ничего.** Проверка выполняется до применения; отклонённый запрос
+  оставляет шлюз как был.
+- **Текущий опрос не прерывается.** Опрос заканчивается с тем таймаутом, с
+  которым начался.
+- **Смена расписания не ждёт старого интервала.** Шлюз, ожидающий минуту,
+  перепланирует опрос сразу.
 
-- **All or nothing.** Everything is validated before anything is applied, so a
-  rejected request leaves the gateway exactly as it was.
-- **Nothing in flight is interrupted.** The request timeout a poll started
-  under is the one it finishes under.
-- **A schedule change is not queued behind the old interval.** A gateway
-  parked on a one-minute wait re-plans immediately when told to poll every
-  second.
+Недопустимые значения возвращают `400 INVALID_ARGUMENT` с причиной: например,
+таймаут не меньше интервала, смещение не меньше интервала или критический порог
+ниже предупредительного.
 
-Rejected values return `400 INVALID_ARGUMENT` with the reason in the message --
-for example a request timeout at or above the poll interval, an offset at or
-above the interval, or a critical clock threshold below the warning one.
+**Что не настраивается.** Адрес цели, режим суммы и адрес адаптера — это
+идентичность, а не настройки: их смена на ходу рассинхронизирует кадры с
+устройством. Размеры окон часов и состояния отсутствуют, потому что изменение
+кольцевого буфера уничтожает историю.
 
-**What is not settable, and why.** The target address, checksum mode and
-adapter address are identity rather than settings: change one mid-flight and
-the frames on the wire stop matching the device. The clock and health window
-sizes are absent because resizing a ring buffer discards the history in it.
+**Какое устройство.** В режиме реестра — основное (первое по id); его называет
+`status.deviceId`.
 
-**Which device.** In inventory mode the control plane is bound to the primary
-device (the first by id), so this reconfigures that one and not the fleet.
-`status.deviceId` names it.
+## История шлюза
 
-## Gateway History
+`GET /api/v1/gateway/history` возвращает два скользящих окна, от старых к новым:
 
-`GET /api/v1/gateway/history` returns the two rolling windows the aggregates
-are computed from, oldest first:
+- `clockSamples` — `at`, `skewMs`, `roundTripMs` для каждого замера;
+- `healthOutcomes` — `at`, `success`, `latencyMs` для каждого опроса
+  (`latencyMs` имеет смысл только при `success`).
 
-- `clockSamples` — `at`, `skewMs`, `roundTripMs` per measurement.
-- `healthOutcomes` — `at`, `success`, `latencyMs` per poll. `latencyMs` is
-  meaningful only where `success` is true.
+Это отдельный вызов, чтобы обычное чтение статуса оставалось фиксированного
+размера.
 
-It is a separate call from `gateway/status` so an ordinary status read stays a
-fixed size regardless of the window. A consumer that only needs the current
-numbers never pays for the history.
-
-## Fault Mode Update
+## Режим неисправностей
 
 ```json
 {
@@ -151,9 +141,12 @@ numbers never pays for the history.
 }
 ```
 
-## Error Model
+## CORS
 
-Errors are returned consistently:
+По умолчанию выключен (`-cors-origin ""`): консоль обращается к API через свой
+origin. Укажите origin, чтобы разрешить прямые вызовы ещё одной странице.
+
+## Модель ошибок
 
 ```json
 {
@@ -164,49 +157,45 @@ Errors are returned consistently:
 }
 ```
 
-The adapter maps malformed JSON and validation errors to `400`, unsupported
-methods to `405`, upstream gRPC failures to `502`/`503`, and deadlines to `504`.
+Неверный JSON и ошибки валидации — `400`, неподдерживаемый метод — `405`, сбои
+gRPC — `502`/`503`, истёкший срок — `504`.
 
-## Readiness
+## Готовность
 
-`GET /api/v1/ready` checks that the API process can reach both upstream gRPC
-services. It returns `200` when emulator and gateway status calls succeed, and
-`503` when either upstream is unavailable.
+`GET /api/v1/ready` проверяет, что API достаёт до обоих gRPC-сервисов: `200`,
+если оба отвечают, `503` — если хотя бы один недоступен.
 
-## Metrics
+## Метрики
 
-`GET /metrics` returns Prometheus-compatible text metrics for HTTP request
-counts and total request duration by method, path, and status.
+`GET /metrics` отдаёт метрики в формате Prometheus: число HTTP-запросов и их
+суммарную длительность по методу, пути и статусу. Хранится не более 512 рядов;
+остальное учитывается под путём `/_other`, поэтому сканер случайных URL не
+может раздуть реестр.
 
-`GET /health` also includes build metadata fields: `version`, `commit`, and
-`buildDate`.
+`GET /health` также содержит данные сборки: `version`, `commit`, `buildDate`.
 
-## Exports
+## Экспорт
 
-Export endpoints are read-only and use the same upstream gRPC status/events
-data as the ordinary JSON API. They do not read local log files and do not
-accept filesystem paths.
+Эндпоинты экспорта только читают и используют те же данные gRPC, что и обычный
+API; локальные логи и пути файловой системы они не принимают.
 
-`source` supports `all`, `emulator`, or `gateway`. `limit` must be an integer
-from `1` to `1000`; invalid values return `400 INVALID_LIMIT`.
+`source` — `all`, `emulator` или `gateway`. `limit` — целое от `1` до `1000`,
+иначе `400 INVALID_LIMIT`.
 
-Events CSV columns:
+Колонки CSV событий:
 
 ```text
 timestamp,source,service,direction,command,checksumMode,remoteAddr,rawHex,message,error
 ```
 
-CSV output is generated with Go's standard CSV writer, so commas, quotes, and
-line breaks are escaped correctly. JSON downloads are indented and include an
-`exportedAt` timestamp. Responses set `Content-Type` and `Content-Disposition`
-headers with server-generated filenames such as
-`ft12-events-YYYYMMDD-HHMMSS.csv`.
+CSV формируется стандартным `encoding/csv`, поэтому запятые, кавычки и переводы
+строк экранируются. JSON отдаётся с отступами и полем `exportedAt`. Ответы
+содержат `Content-Disposition` с именем вида `ft12-events-YYYYMMDD-HHMMSS.csv`.
 
-Exported files may contain protocol diagnostic data, raw hex, remote addresses,
-and service counters. Treat them as local troubleshooting artifacts.
+Экспорт может содержать диагностику протокола, сырой hex, адреса и счётчики —
+это локальные артефакты для отладки.
 
-## Architecture
+## Архитектура
 
-HTTP handlers depend on small interfaces implemented by gRPC client adapters.
-They do not import emulator or gateway service packages directly, and they do
-not duplicate protocol or polling behavior.
+HTTP-обработчики зависят от небольших интерфейсов, реализованных gRPC-клиентами.
+Они не импортируют пакеты сервисов и не дублируют логику протокола и опроса.

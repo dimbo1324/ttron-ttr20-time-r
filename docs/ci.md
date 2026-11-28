@@ -1,107 +1,89 @@
 # CI
 
-Three workflows. `ci.yml` runs on every push and every pull request against
-`main`; `security.yml` runs on those and once a week besides; `release.yml`
-runs on a tag.
+[English](en/ci.md) · **Русский**
 
-Workflow permissions are read-only except where a job needs more and says so
-— the release workflow to publish, CodeQL to upload its results. Concurrency
-cancels older runs for the same ref.
+Три workflow. `ci.yml` запускается при каждом push и pull request в `main`;
+`security.yml` — при push в `main`, pull request, раз в неделю и вручную;
+`release.yml` — по тегу.
 
-## Every push
+Права workflow — только чтение, кроме задач, которым нужно больше (публикация
+релиза, загрузка результатов CodeQL). Более старые запуски для той же ветки
+отменяются. Все actions — на мажорных версиях, работающих на Node 24
+(`actions/*@v7`, `pnpm/action-setup@v6`, `github/codeql-action@v4`, …);
+Dependabot поддерживает их актуальными.
 
-| Job | Runner | What it establishes |
+## Каждый push — `ci.yml`
+
+| Задача | Раннер | Что проверяет |
 | --- | --- | --- |
-| `backend` | Ubuntu, Windows, macOS | `gofmt`, `go test ./...`, `go build ./...` |
-| `frontend` | Ubuntu | ESLint, `tsc --noEmit`, Jest, the production build |
-| `coverage` | Ubuntu | both suites measured, a floor enforced, the reports kept |
-| `lint` | Ubuntu | golangci-lint |
-| `architecture` | Ubuntu | dependency boundaries, and that no source is hidden from git |
-| `docs` | Ubuntu | every local Markdown link resolves |
-| `cleanup` | Ubuntu, Windows | the cleanup command's dry-run does not misfire |
-| `docker` | Ubuntu | `compose config`, `compose build`, and a smoke test of the running stack |
+| `backend` | Ubuntu, Windows, macOS | `gofmt`, `go vet`, `go test ./...`, `go build ./...` |
 | `race` | Ubuntu | `go test -race ./...` |
+| `lint` | Ubuntu | golangci-lint (закреплённая версия) |
+| `repository` | Ubuntu | границы зависимостей, скрытые от git исходники, ссылки в Markdown, пробная очистка |
+| `frontend` | Ubuntu | `tsc`, Biome, Vitest с порогами покрытия, production-сборка |
+| `coverage` | Ubuntu | покрытие Go с нижней границей 70 %, отчёт сохраняется |
+| `docker` | Ubuntu | оба файла Compose, сборка всех образов, запуск стека и смоук |
 
-The backend matrix is three operating systems because this project is
-developed on Windows and deployed on Linux, and the differences that bite —
-line endings, path separators, `make` not existing — bite at the boundary
-between them.
+Матрица из трёх ОС нужна потому, что проект разрабатывается на Windows, а
+разворачивается на Linux, и проблемы (переводы строк, разделители путей)
+возникают именно на этой границе.
 
-The `docker` job brings the stack up and asks it questions: health, readiness,
-the overview, the events feed, and the gateway fleet **through the console's
-own proxy** on port 3000. That last one is the check that the console's
-`/upstream` handler resolves `FT12_API_URL` at run time; a build-time rewrite
-would pass every other test in this list and fail in the image.
+Задача `docker` ждёт все health-check (`docker compose up --wait`), затем
+опрашивает API и консоль, в том числе API **через прокси nginx консоли** — путём,
+которым идёт браузер.
 
-The `coverage` job publishes the profile, the HTML view and the console's lcov
-as an artifact, and prints the summary into the job's own page. The floor is a
-floor rather than a ratchet: a number that must never fall turns every
-refactor into a negotiation with the metric, whereas a floor says only that
-the suite has not quietly stopped covering the code.
+## Безопасность — `security.yml`
 
-## Every push, and Mondays
-
-| Job | What it looks for |
+| Задача | Что ищет |
 | --- | --- |
-| `govulncheck` | Go advisories that are actually reachable from this code |
-| `npm-audit` | production advisories in the console's dependency tree |
-| `codeql` | Go and TypeScript, on the default query set |
+| `govulncheck` | достижимые из кода уязвимости Go для версии toolchain из `go.mod` |
+| `npm-audit` | уязвимости уровня high и critical в production-зависимостях консоли |
+| `codeql` | Go и TypeScript, набор `security-and-quality` |
 
-The weekly schedule is the point of the workflow. Code that has not changed
-still becomes vulnerable; the advisory arrives on a Monday whether or not
-anyone pushed.
+Еженедельный запуск — главное: код, который не менялся, всё равно становится
+уязвимым. Уязвимость стандартной библиотеки исправляется повышением директивы
+`go` в `go.mod` (и digest образа `golang`), модуля — `go get -u`, npm-пакета —
+обновлением `web/package.json` и lock-файла.
 
-Dependabot (`.github/dependabot.yml`) opens the updates: Go modules, npm
-grouped so that a Next.js major arrives on its own rather than inside a batch,
-GitHub Actions, and Docker base images.
+Dependabot (`.github/dependabot.yml`) раз в неделю предлагает обновления Go-
+модулей, npm (мажорные версии React — отдельной группой), GitHub Actions и
+базовых образов Docker.
 
-## Every tag
+## Каждый тег — `release.yml`
 
-`release.yml`, on `v*`:
+По тегу `v*`:
 
-1. **verify** — the full gate again. A tag is a promise, and CI running
-   afterwards is a promise made before it was checked.
-2. **binaries** — linux/amd64, linux/arm64, windows/amd64, darwin/arm64, with
-   SHA-256 sums.
-3. **images** — multi-architecture images to GHCR with an SBOM and a
-   provenance attestation, scanned with Trivy into the security tab.
-4. **release** — the GitHub release, with the notes taken from this version's
-   section of [CHANGELOG.md](../CHANGELOG.md).
+1. **verify** — полный гейт заново, Go и консоль.
+2. **binaries** — linux/amd64, linux/arm64, windows/amd64, darwin/arm64 с
+   SHA-256.
+3. **images** — мультиархитектурные образы в GHCR с SBOM и аттестацией,
+   сканирование Trivy.
+4. **release** — релиз GitHub с заметками из раздела версии в
+   [CHANGELOG.md](../CHANGELOG.md).
 
-It can be rehearsed without spending a version number: run it by hand from the
-Actions tab with **Publish** left off, and it builds and scans everything and
-pushes nothing. See [Release](release.md).
+Всё можно отрепетировать, запустив workflow вручную с выключенным **Publish**.
+См. [Выпуск версии](release.md).
 
-## The same thing locally
-
-The checks are one Go program, so the local command is the CI command:
+## То же локально
 
 ```sh
 go run ./tools/checks release
-```
-
-Or a stage at a time:
-
-```sh
-go fmt ./...
-go run ./tools/checks format
-go run ./tools/checks architecture
-go run ./tools/checks doc-links
-go vet ./...
-go test ./...
-go build ./...
-make lint
-pnpm --dir web lint && pnpm --dir web typecheck && pnpm --dir web test
+golangci-lint run ./...
+go test -race ./...
+pnpm --dir web check
 docker compose config
 ```
 
-## Formatting and line endings
+`go test -race` требует cgo и компилятор C. Без него (обычная установка
+Windows) запускайте в образе Go:
 
-The format check runs across the whole backend matrix and compares `gofmt`
-output after normalising CRLF/LF, so `windows-latest` does not fail merely
-because the checkout used different line endings. Real formatting drift still
-fails.
+```sh
+docker run --rm -v "$PWD:/src" -w /src golang:1.27-bookworm go test -race ./...
+```
 
-`legacy/` is reference material and is excluded from active formatting, build
-and test policy. `.gitattributes` pins LF for Go, proto, YAML, shell,
-PowerShell, Markdown and TypeScript.
+## Форматирование и переводы строк
+
+Проверка формата сравнивает вывод `gofmt` после нормализации CRLF/LF, поэтому
+checkout в Windows не падает из-за одних переводов строк, а реальное
+расхождение форматирования ловится. `.gitattributes` закрепляет LF для
+используемых текстовых форматов.

@@ -1,15 +1,15 @@
-# Observability
+# Наблюдаемость
 
-A small baseline: enough to tell whether the stack is up and what it is doing,
-and stable enough for the Docker and CI smoke tests to depend on. It is not a
-metrics stack.
+[English](en/observability.md) · **Русский**
+
+Небольшой базовый набор: достаточно, чтобы понять, поднят ли стек и что он
+делает, и достаточно стабильно, чтобы на него опирались смоук-тесты Docker и
+CI. Это не система метрик.
 
 ## Health
 
-`GET /health` and `GET /api/v1/health` report that the API process is alive.
-They do not require emulator or gateway upstreams.
-
-Example:
+`GET /health` и `GET /api/v1/health` сообщают, что процесс API жив. Эмулятор и
+шлюз для этого не нужны.
 
 ```json
 {
@@ -21,12 +21,10 @@ Example:
 }
 ```
 
-## Readiness
+## Готовность
 
-`GET /api/v1/ready` checks the API process and short upstream status requests to
-the emulator and gateway gRPC services.
-
-Ready response:
+`GET /api/v1/ready` делает короткие запросы статуса к gRPC-сервисам эмулятора и
+шлюза.
 
 ```json
 {
@@ -36,39 +34,38 @@ Ready response:
 }
 ```
 
-If either upstream is unavailable, the endpoint returns `503` with
-`status: "not_ready"`.
+Если хотя бы один недоступен, ответ — `503` и `status: "not_ready"`.
 
-## Metrics
+## Метрики
 
-`GET /metrics` exposes a minimal Prometheus-compatible text endpoint from
-`ft12-api`.
-
-Current metrics:
+`GET /metrics` — минимальный текстовый эндпоинт в формате Prometheus из
+`ft12-api`:
 
 - `ft12_http_requests_total`
 - `ft12_http_request_duration_seconds_total`
 
-Both metrics are labeled by HTTP method, path, and status code.
+Обе метрики размечены методом, путём и кодом ответа. Число рядов ограничено
+512; лишние запросы учитываются под путём `/_other`.
 
 ## Prometheus
 
-An optional Prometheus profile is available:
+Необязательный профиль:
 
-```powershell
+```sh
 docker compose --profile observability up -d --build
 ```
 
-Open `http://localhost:9090`. The config lives at
-`deploy/observability/prometheus.yml` and scrapes `ft12-api:8080/metrics`.
+Откройте `http://localhost:9090`. Конфигурация —
+`deploy/observability/prometheus.yml`, цель — `ft12-api:8080/metrics`.
 
-## Logs
+## Логи
 
-Services emit key-value style logs for startup config, listen addresses,
-request IDs, request method/path/status/duration, errors, and shutdown. Full
-structured logging and tracing are intentionally deferred.
+Сервисы пишут логи вида «ключ=значение»: конфигурация при старте, адреса
+прослушивания, id запросов, метод/путь/статус/длительность, ошибки и остановка.
+Полноценное структурированное логирование и трассировка не реализованы
+намеренно.
 
-## Security Notes
+## Безопасность
 
-Observability endpoints are unauthenticated in this local development baseline.
-Do not expose the API directly to untrusted networks.
+Эндпоинты наблюдаемости не требуют аутентификации. Не открывайте API в
+недоверенную сеть.

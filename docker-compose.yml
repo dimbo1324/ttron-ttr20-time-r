@@ -98,8 +98,8 @@ services:
       context: .
       dockerfile: deploy/docker/console.Dockerfile
     environment:
-      # Read per request by the proxy route handler, not baked into the image:
-      # see web/src/app/upstream.
+      # Rendered into the nginx config at container start, not baked into the
+      # image: see deploy/docker/console.nginx.conf.template.
       FT12_API_URL: http://ft12-api:8080
     ports:
       - "3000:3000"
@@ -107,16 +107,11 @@ services:
       ft12-api:
         condition: service_healthy
     healthcheck:
-      # The same binary the Go services use. The runtime image is distroless
-      # and has neither a shell nor curl, and one answer to "is this up" across
-      # the stack beats three.
-      test: ["CMD", "/app/ft12-healthcheck", "-url", "http://127.0.0.1:3000/ru", "-timeout", "3s"]
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:3000/healthz"]
       interval: 10s
-      timeout: 5s
-      retries: 8
-      # Next takes a moment to come up, and a container killed during that is a
-      # restart loop that never resolves.
-      start_period: 15s
+      timeout: 3s
+      retries: 6
+      start_period: 5s
     restart: unless-stopped
 
   prometheus:

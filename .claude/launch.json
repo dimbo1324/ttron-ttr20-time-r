@@ -3,8 +3,8 @@
   "configurations": [
     {
       "name": "ft12-console",
-      "runtimeExecutable": "pnpm",
-      "runtimeArgs": ["--dir", "web", "dev"],
+      "runtimeExecutable": "npx",
+      "runtimeArgs": ["-y", "pnpm@12.23.0", "--dir", "web", "dev"],
       "port": 3000
     }
   ]

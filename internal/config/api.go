@@ -4,7 +4,6 @@ import (
 	"flag"
 	"fmt"
 	"net/url"
-	"os"
 	"time"
 )
 
@@ -17,14 +16,19 @@ type APIConfig struct {
 	LogFile        string
 }
 
+// DefaultAPIRequestTimeout bounds one upstream gRPC call made for an HTTP request.
+const DefaultAPIRequestTimeout = 3 * time.Second
+
 func DefaultAPI() APIConfig {
 	return APIConfig{
 		HTTPListen:     ":8080",
 		EmulatorGRPC:   "127.0.0.1:9100",
 		GatewayGRPC:    "127.0.0.1:9200",
-		RequestTimeout: 3 * time.Second,
-		CORSOrigin:     "http://localhost:5173",
-		LogFile:        "runtime/logs/ft12-api.log",
+		RequestTimeout: DefaultAPIRequestTimeout,
+		// Off by default: the console reaches the API through its own origin
+		// (Vite in development, nginx in the container) and needs no CORS.
+		CORSOrigin: "",
+		LogFile:    "runtime/logs/ft12-api.log",
 	}
 }
 
@@ -40,22 +44,11 @@ func LoadAPI(args []string) (*APIConfig, error) {
 	if err := fs.Parse(args); err != nil {
 		return nil, err
 	}
-	c.Normalize()
 	if err := c.Validate(); err != nil {
 		return nil, err
 	}
 	return &c, nil
 }
-
-func MustLoadAPIFromOS() *APIConfig {
-	cfg, err := LoadAPI(os.Args[1:])
-	if err != nil {
-		panic(err)
-	}
-	return cfg
-}
-
-func (c *APIConfig) Normalize() {}
 
 func (c APIConfig) Validate() error {
 	if c.HTTPListen == "" {

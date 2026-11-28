@@ -9,6 +9,14 @@ import (
 	"time"
 )
 
+// MaxSeries caps the distinct method/path/status combinations kept. Paths come
+// from the request, so without a cap a scanner probing random URLs would grow
+// the registry without bound; anything past the cap folds into one series.
+const MaxSeries = 512
+
+// OverflowPath labels the series that absorbs everything past MaxSeries.
+const OverflowPath = "/_other"
+
 type Registry struct {
 	mu       sync.RWMutex
 	requests map[string]uint64
@@ -29,6 +37,9 @@ func (r *Registry) Observe(method, path string, status int, elapsed time.Duratio
 	key := metricKey(method, path, status)
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if _, known := r.requests[key]; !known && len(r.requests) >= MaxSeries {
+		key = metricKey(method, OverflowPath, status)
+	}
 	r.requests[key]++
 	r.duration[key] += elapsed.Seconds()
 }

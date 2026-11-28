@@ -1,48 +1,35 @@
-# curl Examples
+# Примеры curl
 
-Start the stack first:
+[English](curl-examples.en.md) · **Русский**
 
-```powershell
-docker compose up -d --build
+Сначала запустите стек:
+
+```sh
+docker compose up -d --build --wait
 ```
 
-Health:
+Health, готовность, обзор:
 
-```powershell
+```sh
 curl http://127.0.0.1:8080/health
-```
-
-Readiness:
-
-```powershell
 curl http://127.0.0.1:8080/api/v1/ready
-```
-
-Overview:
-
-```powershell
 curl http://127.0.0.1:8080/api/v1/overview
 ```
 
-Events:
+События:
 
-```powershell
+```sh
 curl "http://127.0.0.1:8080/api/v1/events?source=all&limit=20"
 ```
 
-Emulator status:
+Статус эмулятора и шлюза:
 
-```powershell
+```sh
 curl http://127.0.0.1:8080/api/v1/emulator/status
-```
-
-Gateway status:
-
-```powershell
 curl http://127.0.0.1:8080/api/v1/gateway/status
 ```
 
-Set fault mode to normal:
+Вернуть эмулятор в нормальный режим (PowerShell):
 
 ```powershell
 curl -X PUT http://127.0.0.1:8080/api/v1/emulator/fault-mode `
@@ -50,40 +37,25 @@ curl -X PUT http://127.0.0.1:8080/api/v1/emulator/fault-mode `
   -d "{\"responseDelayMs\":0,\"corruptChecksum\":false,\"corruptChecksumProbability\":0,\"fragmentResponse\":false,\"fragmentProbability\":0,\"fragmentDelayMs\":40,\"noResponse\":false,\"closeAfterRequest\":false}"
 ```
 
-Stop/start gateway polling:
+Остановить и запустить опрос:
 
-```powershell
+```sh
 curl -X POST http://127.0.0.1:8080/api/v1/gateway/stop
 curl -X POST http://127.0.0.1:8080/api/v1/gateway/start
 ```
 
-Metrics:
+Метрики:
 
-```powershell
+```sh
 curl http://127.0.0.1:8080/metrics
 ```
 
-Events JSON export:
+Экспорт:
 
-```powershell
+```sh
 curl "http://127.0.0.1:8080/api/v1/export/events.json?source=all&limit=100"
-```
-
-Events CSV export:
-
-```powershell
 curl "http://127.0.0.1:8080/api/v1/export/events.csv?source=all&limit=100"
-```
-
-Overview JSON export:
-
-```powershell
 curl http://127.0.0.1:8080/api/v1/export/overview.json
-```
-
-Service status exports:
-
-```powershell
 curl http://127.0.0.1:8080/api/v1/export/gateway-status.json
 curl http://127.0.0.1:8080/api/v1/export/emulator-status.json
 ```

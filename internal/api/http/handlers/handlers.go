@@ -13,7 +13,18 @@ import (
 	"github.com/dimbo1324/ttron-ttr20-time-r/internal/api/http/dto"
 	httperrors "github.com/dimbo1324/ttron-ttr20-time-r/internal/api/http/errors"
 	"github.com/dimbo1324/ttron-ttr20-time-r/internal/api/http/metrics"
+	"github.com/dimbo1324/ttron-ttr20-time-r/internal/config"
 	"github.com/dimbo1324/ttron-ttr20-time-r/internal/version"
+)
+
+// Request limits. Every list endpoint takes ?limit=N within [1, MaxListLimit].
+const (
+	DefaultListLimit      = 100
+	DefaultExportLimit    = 50
+	OverviewEventLimit    = 20
+	MaxListLimit          = 1000
+	DefaultRequestTimeout = config.DefaultAPIRequestTimeout
+	DefaultMaxBodyBytes   = 64 << 10
 )
 
 type Config struct {
@@ -123,7 +134,7 @@ func (h *Handler) overview(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := h.requestContext(r)
 	defer cancel()
 
-	overview, ok := h.buildOverview(w, ctx, 20)
+	overview, ok := h.buildOverview(w, ctx, OverviewEventLimit)
 	if !ok {
 		return
 	}
@@ -194,7 +205,7 @@ func (h *Handler) emulatorEvents(w http.ResponseWriter, r *http.Request) {
 	if !requireMethod(w, r, http.MethodGet) {
 		return
 	}
-	limit, ok := parseLimit(w, r, 100)
+	limit, ok := parseLimit(w, r, DefaultListLimit)
 	if !ok {
 		return
 	}
@@ -329,7 +340,7 @@ func (h *Handler) gatewayEvents(w http.ResponseWriter, r *http.Request) {
 	if !requireMethod(w, r, http.MethodGet) {
 		return
 	}
-	limit, ok := parseLimit(w, r, 100)
+	limit, ok := parseLimit(w, r, DefaultListLimit)
 	if !ok {
 		return
 	}
@@ -342,7 +353,7 @@ func (h *Handler) events(w http.ResponseWriter, r *http.Request) {
 	if !requireMethod(w, r, http.MethodGet) {
 		return
 	}
-	limit, ok := parseLimit(w, r, 100)
+	limit, ok := parseLimit(w, r, DefaultListLimit)
 	if !ok {
 		return
 	}
@@ -382,7 +393,7 @@ func (h *Handler) writeEvents(w http.ResponseWriter, ctx context.Context, source
 func (h *Handler) requestContext(r *http.Request) (context.Context, context.CancelFunc) {
 	timeout := h.config.RequestTimeout
 	if timeout <= 0 {
-		timeout = 3 * time.Second
+		timeout = DefaultRequestTimeout
 	}
 	return context.WithTimeout(r.Context(), timeout)
 }
@@ -391,7 +402,7 @@ func (h *Handler) maxBodyBytes() int64 {
 	if h.config.MaxBodyBytes > 0 {
 		return h.config.MaxBodyBytes
 	}
-	return 64 * 1024
+	return DefaultMaxBodyBytes
 }
 
 func parseLimit(w http.ResponseWriter, r *http.Request, fallback int) (int, bool) {
@@ -400,8 +411,8 @@ func parseLimit(w http.ResponseWriter, r *http.Request, fallback int) (int, bool
 		return fallback, true
 	}
 	limit, err := strconv.Atoi(raw)
-	if err != nil || limit < 1 || limit > 1000 {
-		httperrors.WriteError(w, http.StatusBadRequest, "INVALID_LIMIT", "limit must be an integer between 1 and 1000")
+	if err != nil || limit < 1 || limit > MaxListLimit {
+		httperrors.WriteError(w, http.StatusBadRequest, "INVALID_LIMIT", fmt.Sprintf("limit must be an integer between 1 and %d", MaxListLimit))
 		return 0, false
 	}
 	return limit, true

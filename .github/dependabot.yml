@@ -1,8 +1,7 @@
 # Dependency updates.
 #
-# Weekly rather than daily: this is a two-person repository, and a queue of
-# pull requests nobody has time to read is how the important one -- the
-# security patch -- ends up scrolled past with the rest.
+# Weekly rather than daily: a queue of pull requests nobody has time to read is
+# how the important one -- the security patch -- ends up scrolled past.
 #
 # Everything is grouped by ecosystem. Fifteen separate bumps of one lockfile
 # is fifteen CI runs and fifteen review decisions to answer one question.
@@ -29,13 +28,10 @@ updates:
       day: monday
     open-pull-requests-limit: 5
     groups:
-      # Split so a React or Next major -- the ones that need a person to look
-      # at the app afterwards -- does not arrive inside a pull request that is
-      # otherwise a rubber stamp.
-      next:
+      # React majors need a person to look at the app afterwards, so they do
+      # not arrive inside a pull request that is otherwise a rubber stamp.
+      react:
         patterns:
-          - "next"
-          - "@next/*"
           - "react"
           - "react-dom"
           - "@types/react"
@@ -43,12 +39,10 @@ updates:
       dev:
         dependency-type: development
         exclude-patterns:
-          - "next"
-          - "@next/*"
+          - "@types/react*"
       production:
         dependency-type: production
         exclude-patterns:
-          - "next"
           - "react"
           - "react-dom"
     commit-message:

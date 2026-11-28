@@ -18,7 +18,7 @@ import (
 )
 
 func TestGatewayGRPCService(t *testing.T) {
-	emu := emudomain.NewServer(&config.EmulatorConfig{
+	emu, err := emudomain.NewServer(&config.EmulatorConfig{
 		Listen:               "127.0.0.1:0",
 		CRCMode:              "sum",
 		AdapterAddr:          1,
@@ -26,6 +26,9 @@ func TestGatewayGRPCService(t *testing.T) {
 		WriteTimeoutDuration: time.Second,
 		RecentSize:           10,
 	}, log.New(io.Discard, "", 0))
+	if err != nil {
+		t.Fatal(err)
+	}
 	emuErr := make(chan error, 1)
 	go func() { emuErr <- emu.Start() }()
 	waitFor(t, time.Second, func() bool { return emu.Addr() != nil })

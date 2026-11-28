@@ -6,7 +6,11 @@ import (
 )
 
 const (
-	MinDriftSamples   = 3
+	MinDriftSamples = 3
+	// MinDriftSpan is the shortest sample window a drift is estimated over.
+	// The wire carries whole seconds, so over a few seconds that quantisation
+	// alone reads as a drift of hours per day.
+	MinDriftSpan      = time.Minute
 	secondsPerDay     = 86400.0
 	maxDriftPerDayAbs = 365 * 24 * float64(time.Hour)
 )
@@ -46,7 +50,7 @@ func computeDrift(items []entry) Drift {
 		varianceX += dx * dx
 	}
 	span := items[count-1].at.Sub(origin)
-	if varianceX == 0 {
+	if varianceX == 0 || span < MinDriftSpan {
 		return Drift{SampleCount: count, Span: span}
 	}
 

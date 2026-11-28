@@ -107,7 +107,10 @@ func startTestServer(t *testing.T, cfg *config.EmulatorConfig) (*Server, chan er
 	if cfg.FragmentDelay == 0 {
 		cfg.FragmentDelay = time.Millisecond
 	}
-	srv := NewServer(cfg, log.New(io.Discard, "", 0))
+	srv, err := NewServer(cfg, log.New(io.Discard, "", 0))
+	if err != nil {
+		t.Fatal(err)
+	}
 	errCh := make(chan error, 1)
 	go func() { errCh <- srv.Start() }()
 	deadline := time.Now().Add(2 * time.Second)
@@ -208,4 +211,30 @@ func waitForEmulator(t *testing.T, timeout time.Duration, fn func() bool) {
 		time.Sleep(10 * time.Millisecond)
 	}
 	t.Fatal("condition was not met")
+}
+
+func TestNewServerRejectsAnInvalidChecksumMode(t *testing.T) {
+	cfg := config.DefaultEmulator()
+	cfg.CRCMode = "crc32"
+	if _, err := NewServer(&cfg, log.New(io.Discard, "", 0)); err == nil {
+		t.Fatal("an invalid checksum mode must be an error, not a silent fallback")
+	}
+}
+
+func TestServerStopBeforeStartIsNotLost(t *testing.T) {
+	cfg := config.DefaultEmulator()
+	cfg.Listen = "127.0.0.1:0"
+	srv, err := NewServer(&cfg, log.New(io.Discard, "", 0))
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv.Stop()
+
+	done := make(chan error, 1)
+	go func() { done <- srv.Start() }()
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("Start after Stop must return instead of serving forever")
+	}
 }

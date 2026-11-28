@@ -1,37 +1,26 @@
 package apiapp
 
 import (
-	"context"
-	"errors"
-	"flag"
-	"fmt"
-	"os"
-	"os/signal"
-	"syscall"
-
 	grpcclient "github.com/dimbo1324/ttron-ttr20-time-r/internal/api/grpc/client"
 	httpclient "github.com/dimbo1324/ttron-ttr20-time-r/internal/api/http/client"
 	"github.com/dimbo1324/ttron-ttr20-time-r/internal/api/http/handlers"
 	"github.com/dimbo1324/ttron-ttr20-time-r/internal/api/http/metrics"
 	httpserver "github.com/dimbo1324/ttron-ttr20-time-r/internal/api/http/server"
 	"github.com/dimbo1324/ttron-ttr20-time-r/internal/config"
+	"github.com/dimbo1324/ttron-ttr20-time-r/internal/platform/lifecycle"
 	platformlogging "github.com/dimbo1324/ttron-ttr20-time-r/internal/platform/logging"
 )
 
 func Run(args []string) int {
 	cfg, err := config.LoadAPI(args)
 	if err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			return 0
-		}
-		fmt.Fprintf(os.Stderr, "api config failed: %v\n", err)
-		return 1
+		return lifecycle.ConfigExitCode("api", err)
 	}
 
 	logger := platformlogging.New(cfg.LogFile)
 	logger.Printf("starting ft12 api (http=%s emulator-grpc=%s gateway-grpc=%s)", cfg.HTTPListen, cfg.EmulatorGRPC, cfg.GatewayGRPC)
 
-	rootCtx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	rootCtx, stop := lifecycle.SignalContext()
 	defer stop()
 
 	emulatorClient, emulatorConn, err := grpcclient.DialEmulator(rootCtx, cfg.EmulatorGRPC)

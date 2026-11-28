@@ -12,7 +12,7 @@ help:
 	@echo "Targets:"
 	@echo "  fmt             go fmt ./..."
 	@echo "  lint            golangci-lint run ./..."
-	@echo "  lint-web        eslint over the console"
+	@echo "  lint-web        biome over the console"
 	@echo "  check-go-format verify active Go files are gofmt-formatted"
 	@echo "  test            go test ./..."
 	@echo "  reports         coverage and test reports into runtime/reports/"
@@ -79,7 +79,7 @@ reports-go:
 
 reports-web:
 	@mkdir -p $(REPORTS)
-	pnpm --dir web test:report
+	pnpm --dir web test:cov
 
 test-fuzz:
 	@echo "No mandatory fuzz corpus is configured yet. Use targeted go test -fuzz commands for protocol packages when adding fuzz tests."

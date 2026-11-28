@@ -1,14 +1,6 @@
 package emulatorapp
 
 import (
-	"context"
-	"errors"
-	"flag"
-	"fmt"
-	"os"
-	"os/signal"
-	"syscall"
-
 	emulatorgrpc "github.com/dimbo1324/ttron-ttr20-time-r/internal/api/grpc/emulator"
 	ft12v1 "github.com/dimbo1324/ttron-ttr20-time-r/internal/api/grpc/ft12/v1"
 	grpcserver "github.com/dimbo1324/ttron-ttr20-time-r/internal/api/grpc/server"
@@ -22,11 +14,7 @@ import (
 func Run(args []string) int {
 	cfg, err := config.LoadEmulator(args)
 	if err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			return 0
-		}
-		fmt.Fprintf(os.Stderr, "emulator config failed: %v\n", err)
-		return 1
+		return lifecycle.ConfigExitCode("emulator", err)
 	}
 
 	logger := platformlogging.New(cfg.LogFile)
@@ -39,7 +27,7 @@ func Run(args []string) int {
 		return 1
 	}
 
-	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	ctx, cancel := lifecycle.SignalContext()
 	defer cancel()
 
 	group := lifecycle.NewGroup(logger)

@@ -1,41 +1,41 @@
-# Security Policy
+# Политика безопасности
 
-## Supported Versions
+[English](SECURITY.en.md) · **Русский**
 
-The supported development version is the latest `main` branch. Tagged releases
-may be supported once formal releases begin.
+## Поддерживаемые версии
 
-## Reporting Security Issues
+Поддерживается последняя версия ветки `main`. Помеченные релизы могут
+поддерживаться после начала формальных выпусков.
 
-This repository currently has no private security contact configured. For
-non-sensitive issues, open a GitHub issue with a clear description and
-reproduction steps.
+## Как сообщить о проблеме
 
-If you believe a report is sensitive, avoid posting exploit details publicly.
-Use GitHub's private vulnerability reporting feature if it is enabled for the
-repository, or contact the repository owner through GitHub.
+Отдельного приватного контакта по безопасности нет. О несекретных проблемах
+сообщайте через GitHub issue с понятным описанием и шагами воспроизведения.
 
-## Current Security Scope
+Если проблема чувствительная, не публикуйте детали эксплуатации. Используйте
+приватное сообщение об уязвимости GitHub, если оно включено, или свяжитесь с
+владельцем репозитория через GitHub.
 
-This project is a local simulation and portfolio platform. It does not currently
-include:
+## Текущие рамки
 
-- authentication;
+Это локальная учебная платформа и портфолио. В ней нет:
+
+- аутентификации;
 - RBAC;
 - TLS/mTLS;
-- persistence;
-- production secrets management;
-- production deployment hardening.
+- хранения данных;
+- промышленного управления секретами;
+- усиленного production-развёртывания.
 
-Do not expose the API, gRPC ports, or emulator TCP port to untrusted
-networks without additional hardening.
+Не открывайте API, порты gRPC и TCP-порт эмулятора в недоверенную сеть без
+дополнительной защиты.
 
-## What Is Scanned
+## Что сканируется
 
-Every push, and once a week on a schedule, the repository runs `govulncheck`
-over the Go module, `pnpm audit` over the console's production dependencies,
-and CodeQL over both languages. Released images carry an SBOM and a provenance
-attestation and are scanned with Trivy. Dependabot opens dependency updates
-for Go, npm, GitHub Actions and Docker base images.
+При каждом push и раз в неделю запускаются `govulncheck` для Go-модуля,
+`pnpm audit` для production-зависимостей консоли и CodeQL для обоих языков.
+Выпущенные образы содержат SBOM и аттестацию происхождения и сканируются Trivy.
+Dependabot предлагает обновления Go, npm, GitHub Actions и базовых образов
+Docker.
 
-See [docs/ci.md](docs/ci.md) and [docs/security-notes.md](docs/security-notes.md).
+См. [docs/ci.md](docs/ci.md) и [docs/security-notes.md](docs/security-notes.md).

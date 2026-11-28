@@ -1,60 +1,54 @@
-# Dependency Rules
+# Правила зависимостей
 
-The boundaries the architecture check enforces, and why each one is there.
+[English](../en/architecture/dependency-rules.md) · **Русский**
 
-## Core Rule
+Границы, которые обеспечивает проверка архитектуры, и зачем каждая из них нужна.
 
-`internal/protocol` is the wire-protocol core. It must stay independent from:
+## Главное правило
 
-- network transports;
-- config and logging packages;
-- emulator and gateway service packages;
-- gRPC adapters;
-- HTTP adapters;
-- app bootstrap packages;
-- HTTP adapters;
-- deployment or observability stacks.
+`internal/protocol` — ядро протокола. Оно не должно зависеть от:
 
-This keeps FT1.2-like frame parsing, checksums, commands, and codecs reusable
-for future transports and tests.
+- сетевых транспортов;
+- пакетов конфигурации и логирования;
+- сервисных пакетов эмулятора и шлюза;
+- адаптеров gRPC и HTTP;
+- пакетов запуска приложений;
+- стеков развёртывания и наблюдаемости.
 
-## Service Boundaries
+Так разбор FT1.2-подобных кадров, контрольные суммы, команды и кодеки остаются
+пригодными для будущих транспортов и тестов.
 
-`internal/emulator` must not import `internal/gateway`.
+## Границы сервисов
 
-`internal/gateway` must not import `internal/emulator`.
+`internal/emulator` не импортирует `internal/gateway`, и наоборот. Оба могут
+зависеть от общего протокола, транспорта, конфигурации и журнала событий.
 
-Both services can depend on shared protocol, transport, config, and
-observability/event helpers.
+## Границы адаптеров
 
-## Adapter Boundaries
+Сгенерированный protobuf-код лежит в `internal/api/grpc/ft12/v1`.
 
-Generated protobuf code remains under `internal/api/grpc/ft12/v1`.
+Написанные вручную gRPC-адаптеры переводят снимки сервисов в DTO через общий
+`internal/api/grpc/mapping`, поэтому логика сумм, направлений, событий, времени
+и состояний не дублируется.
 
-Handwritten gRPC adapters map service snapshots into protobuf DTOs through
-`internal/api/grpc/mapping`. The shared mapper prevents duplicate checksum,
-direction, event, timestamp, and service-state logic.
+HTTP API (`internal/api/http`) может импортировать gRPC-клиенты, protobuf DTO,
+конфигурацию и платформенные помощники, но не пакеты `internal/emulator` и
+`internal/gateway`.
 
-The HTTP API lives under `internal/api/http` and may import gRPC clients,
-protobuf DTOs, config, and platform helpers. It must not import
-`internal/emulator` or `internal/gateway` service packages directly.
+## Граница legacy
 
-## Legacy Boundary
+Активный код в `cmd/`, `internal/` и `proto/` не импортирует `legacy/`: старые
+реализации хранятся только для сравнения.
 
-Active code under `cmd/`, `internal/`, and `proto/` must not import `legacy/`.
-Legacy implementations are retained only as reference material.
-
-## Local Check
+## Локальная проверка
 
 ```sh
 go run ./tools/checks architecture
 ```
 
-It reads the real import graph from `go list`, so a forbidden package reached
-through two intermediate hops fails as clearly as a direct import, and the
-failure names the chain and the file and line the first hop is written on.
-Production code is checked transitively; test files are checked for direct
-imports only, because a test reaching a package through its own subject is not
-a boundary violation.
+Проверка читает реальный граф импортов из `go list`, поэтому запрещённый пакет,
+достигнутый через два промежуточных пакета, ловится так же, как прямой импорт, а
+сообщение называет цепочку, файл и строку первого шага. Рабочий код проверяется
+транзитивно, тесты — только на прямые импорты.
 
-`make check-architecture` and `make verify` run the same thing.
+`make check-architecture` и `make verify` запускают то же самое.

@@ -45,18 +45,22 @@ type Service struct {
 	retry    retry.Policy
 	status   Status
 
-	runMu  sync.Mutex
-	cancel context.CancelFunc
-	done   chan error
+	runMu sync.Mutex
+	run   *pollRun
+}
+
+// pollRun is one Start..Stop lifetime of the poll loop. finished is closed
+// (not sent on) once err is set, so any number of Stop calls can wait on it.
+type pollRun struct {
+	cancel   context.CancelFunc
+	finished chan struct{}
+	err      error
 }
 
 func NewService(cfg *config.GatewayConfig, logger *log.Logger) (*Service, error) {
 	mode, err := checksum.ParseMode(cfg.CRCMode)
 	if err != nil {
 		return nil, err
-	}
-	if cfg.RecentSize <= 0 {
-		cfg.RecentSize = 100
 	}
 	plan, err := cfg.Schedule()
 	if err != nil {
@@ -73,7 +77,7 @@ func NewService(cfg *config.GatewayConfig, logger *log.Logger) (*Service, error)
 	s := &Service{
 		cfg:        cfg,
 		mode:       mode,
-		wire:       codec.New(mode, 0x00, byte(cfg.AdapterAddr&0xFF)),
+		wire:       codec.ForAdapter(mode, cfg.AdapterAddr),
 		logger:     logger,
 		history:    events.NewRing(cfg.RecentSize),
 		commands:   command.DefaultRegistry(),
@@ -131,44 +135,41 @@ func (s *Service) WithDeviceIdentity(id, name string) *Service {
 func (s *Service) Start(ctx context.Context) {
 	s.runMu.Lock()
 	defer s.runMu.Unlock()
-	if s.cancel != nil {
+	if s.run != nil {
 		s.logger.Printf("gateway polling already running")
 		return
 	}
-	s.logger.Printf("gateway polling start schedule=%s retries=%d", s.schedule.String(), s.retry.Attempts)
+	s.logger.Printf("gateway polling start schedule=%s retries=%d", s.currentSchedule().String(), s.currentRetry().Attempts)
 	runCtx, cancel := context.WithCancel(ctx)
-	done := make(chan error, 1)
-	s.cancel = cancel
-	s.done = done
+	run := &pollRun{cancel: cancel, finished: make(chan struct{})}
+	s.run = run
 	go func() {
-		done <- s.Run(runCtx)
+		run.err = s.Run(runCtx)
+		close(run.finished)
 		s.runMu.Lock()
-		if s.done == done {
-			s.cancel = nil
-			s.done = nil
+		if s.run == run {
+			s.run = nil
 		}
 		s.runMu.Unlock()
 	}()
 }
 
+// Stop cancels the poll loop and waits for it to finish. It is safe to call
+// concurrently and repeatedly; every caller sees the loop's own result.
 func (s *Service) Stop() error {
 	s.runMu.Lock()
-	cancel := s.cancel
-	done := s.done
+	run := s.run
 	s.runMu.Unlock()
-	if cancel == nil || done == nil {
+	if run == nil {
 		s.logger.Printf("gateway polling stop requested while not running")
 		s.setRunning(false)
 		s.setConnected(false)
 		return nil
 	}
 	s.logger.Printf("gateway polling stop")
-	cancel()
-	err := <-done
-	if err != nil {
-		return err
-	}
-	return nil
+	run.cancel()
+	<-run.finished
+	return run.err
 }
 
 func (s *Service) Status() Status {

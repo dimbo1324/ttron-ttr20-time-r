@@ -3,7 +3,6 @@ package config
 import (
 	"flag"
 	"fmt"
-	"os"
 
 	"github.com/dimbo1324/ttron-ttr20-time-r/internal/protocol/checksum"
 )
@@ -19,6 +18,9 @@ type ClientConfig struct {
 	PollEverySec int
 }
 
+// defaultClientPollSeconds polls on :00, :05, :10 ... of every minute.
+const defaultClientPollSeconds = 5
+
 func DefaultClient() ClientConfig {
 	return ClientConfig{
 		Host:         "127.0.0.1",
@@ -27,7 +29,7 @@ func DefaultClient() ClientConfig {
 		AdapterAddr:  1,
 		TimeoutMs:    1000,
 		Retries:      2,
-		PollEverySec: 1,
+		PollEverySec: defaultClientPollSeconds,
 	}
 }
 
@@ -41,7 +43,7 @@ func LoadClient(args []string) (*ClientConfig, error) {
 	fs.IntVar(&c.TimeoutMs, "timeout", c.TimeoutMs, "timeout for response in milliseconds")
 	fs.IntVar(&c.Retries, "retries", c.Retries, "number of retries on timeout/error")
 	fs.StringVar(&c.LogFile, "log", c.LogFile, "log file (empty = stdout)")
-	fs.IntVar(&c.PollEverySec, "pollstep", c.PollEverySec, "polling tick step in seconds")
+	fs.IntVar(&c.PollEverySec, "pollstep", c.PollEverySec, "poll interval in seconds, aligned to the minute")
 	if err := fs.Parse(args); err != nil {
 		return nil, err
 	}
@@ -50,14 +52,6 @@ func LoadClient(args []string) (*ClientConfig, error) {
 		return nil, err
 	}
 	return &c, nil
-}
-
-func MustLoadClientFromOS() *ClientConfig {
-	cfg, err := LoadClient(os.Args[1:])
-	if err != nil {
-		panic(err)
-	}
-	return cfg
 }
 
 func (c *ClientConfig) Normalize() {

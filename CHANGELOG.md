@@ -1,93 +1,106 @@
-# Changelog
+# Журнал изменений
+
+[English](CHANGELOG.en.md) · **Русский**
 
 ## Unreleased
 
-The gateway learned to reason about its own polling, the console learned to
-read a real one, and the repository learned to check itself.
+### Новая консоль и обслуживание
 
-### Added
+- **Консоль переписана** на Vite, React 19, Tailwind CSS 4, Zustand и Zod 4 в
+  виде горизонтальной колоды карточек (клавиатура, колесо, свайпы, сетка всех
+  карточек) с двумя монохромными темами — «Полночь» и «Бумага» — на русском и
+  английском. Next.js и его сервер убраны: контейнер отдаёт статические файлы
+  непривилегированным nginx, который также проксирует `/upstream` в API.
+- **CI снова зелёный.** Go 1.27.4 и свежие gRPC, protobuf и `golang.org/x/*`
+  (govulncheck чист); уязвимости npm исчезли вместе с Next.js, `sharp` и Zod 3;
+  все actions переведены на мажорные версии под Node 24, CodeQL — на v4.
+- **Исправлено:** `gateway.Service.Stop` зависал при одновременном вызове из двух
+  мест; `Start` читал расписание без блокировки; автономный клиент запускал
+  перекрывающиеся опросы на одном соединении и ставил флаг работы без
+  блокировки; `emulator.NewServer` молча заменял неверный режим суммы на `sum`
+  и терял `Stop`, вызванный до `Start`; дрейф считался по окнам в несколько
+  секунд, где одно лишь секундное округление давало часы в сутки (теперь оба
+  стека требуют окно не короче минуты); реестр метрик заводил новый ряд на
+  каждый путь запроса; health-check пропускал отложенную очистку при ошибке.
+- **Аудит:** удалён мёртвый код (`internal/logging`, `MustLoad*FromOS`),
+  повторяющиеся значения по умолчанию и литералы названы один раз, общие
+  помощники запуска процессов, конструктор кодека по адресу адаптера, убран
+  CORS-origin по умолчанию.
+- **Тесты:** появились наборы для middleware, метрик, HTTP-сервера, health-check
+  и клиента; у консоли около 180 тестов Vitest с покрытием ~95 % строк и
+  обязательными порогами.
+- **Документация** переписана под новую консоль и стала двуязычной: русский —
+  основной язык (`docs/`, `README.md`, …), английский повторяет его (`docs/en/`,
+  `*.en.md`). Интерфейс по умолчанию тоже на русском, английский — для
+  браузеров, которые его предпочитают. Удалены обзорный тур, конвейер GIF,
+  чек-лист репозитория, осиротевший ADR, две README-заглушки и последний
+  `.gitkeep`.
 
-- **Gateway domain.** Wall-clock aligned scheduling, in-session retries kept
-  separate from reconnects, device clock skew classified on a median with a
-  least-squares drift rate and its fit, device health with hysteresis and
-  latency percentiles, a device inventory with a supervisor polling a fleet,
-  and a command registry carrying read-time and read-identity.
-- **Web console** (`web/`), rebuilt on Next.js: a browser-side FT1.2
-  implementation and bench engine that teaches the protocol with nothing
-  installed, a frame analyzer, an exchange monitor, a dashboard, a reference
-  written from first principles, and a Russian/English interface throughout.
-- **Live mode.** The console can be pointed at a running Go stack: it reads
-  status, the rolling history windows and the fleet, drives the emulator's
-  fault mode, and reconfigures a gateway that is already polling.
-- **Control plane.** `GetFleet`, `GetHistory` and `UpdateSettings` over gRPC,
-  with `GET /api/v1/gateway/{fleet,history}` and `PUT /api/v1/gateway/settings`
-  over HTTP. Gateway status now carries the schedule, retry budget, measured
-  clock, device health and nameplate.
-- **Docker for the whole project.** An image for the console, a development
-  overlay with hot reload, per-Dockerfile build contexts, and base images
-  pinned by digest.
-- **Repository checks** (`tools/checks`): dependency boundaries read from the
-  real import graph, gofmt, local Markdown links, artefact cleanup, and a
-  release gate — one Go command replacing five pairs of shell and PowerShell
-  scripts.
-- **CI**: the frontend (lint, typecheck, tests, build), golangci-lint,
-  ESLint, govulncheck, npm audit, CodeQL, Dependabot, and a release workflow
-  that builds binaries for four platforms, publishes images with an SBOM, and
-  cuts a GitHub release from this file.
-- **A visual tour** of the console (`docs/tour.md`): screenshots and
-  animations of every page, of the fleet view, of a fault being injected, and
-  of a running gateway being reconfigured. They are produced by a script
-  against a live stack (`tools/docmedia`), because a stale screenshot looks
-  authoritative and nobody diffs a PNG.
+### Ранее в этом цикле
 
-### Changed
+Шлюз научился рассуждать о собственном опросе, консоль — читать настоящий
+стек, а репозиторий — проверять сам себя.
 
-- The default schedule is the brief this project answers: with no flags, the
-  gateway reads the device clock on the fifth second of every minute.
-- Containers log to stdout because they are told to, not because writing to a
-  file failed.
-- The console proxies to the API through a route handler rather than a
-  `rewrites()` entry, so `FT12_API_URL` is read per request and one image runs
-  anywhere.
-- Go 1.26.8, gRPC 1.83.2 and `golang.org/x/net` 0.58.0, which between them
-  closed 24 reachable advisories.
-- The documentation describes the project as it now is. The README, the
-  architecture, CI, testing, development and console documents were written
-  for earlier milestones and had drifted: eight of them still told the reader
-  to run PowerShell scripts that no longer exist, the CI job table listed five
-  of the nine jobs that run, and the console document described a proxy
-  mechanism that had been replaced precisely because it did not survive
-  containerisation.
+#### Добавлено
 
-### Fixed
+- **Доменный слой шлюза.** Выровненное по настенному времени расписание,
+  повторы в сессии отдельно от переподключений, расхождение часов по медиане с
+  дрейфом и его R², состояние устройства с гистерезисом и перцентилями задержки,
+  реестр устройств с супервизором и реестр команд read-time и read-identity.
+- **Веб-консоль** (`web/`): реализация FT1.2 и движок стенда в браузере,
+  анализатор кадров, монитор обмена, обзор, справка с нуля, интерфейс на
+  русском и английском.
+- **Живой режим.** Консоль читает работающий Go-стек — статус, окна истории,
+  парк, — управляет неисправностями эмулятора и перенастраивает работающий шлюз.
+- **Плоскость управления.** `GetFleet`, `GetHistory` и `UpdateSettings` в gRPC,
+  `GET /api/v1/gateway/{fleet,history}` и `PUT /api/v1/gateway/settings` в HTTP.
+  Статус шлюза содержит расписание, бюджет повторов, часы, состояние и паспорт.
+- **Docker для всего проекта.** Образ консоли, оверлей для разработки,
+  отдельные контексты сборки, базовые образы по digest.
+- **Проверки репозитория** (`tools/checks`): границы зависимостей по реальному
+  графу импортов, gofmt, ссылки в Markdown, очистка артефактов и гейт релиза —
+  одна Go-команда вместо пяти пар скриптов shell и PowerShell.
+- **CI**: фронтенд, golangci-lint, govulncheck, npm audit, CodeQL, Dependabot и
+  workflow релиза, собирающий бинарники для четырёх платформ, образы с SBOM и
+  релиз GitHub по этому файлу.
+- **Скриншоты** консоли делает скрипт (`tools/docmedia`), а не человек.
 
-- Device time was encoded in local time and decoded as UTC, so a healthy clock
-  reported a skew equal to the host's timezone offset.
-- An upstream timeout was answered `502 Bad Gateway` instead of `504`, because
-  a wrapped `context.DeadlineExceeded` was compared with `==`.
-- The health window discarded successful polls that completed in under a
-  millisecond.
-- Gateway configuration normalisation silently repaired invalid values instead
-  of rejecting them.
-- A gateway address was built with `fmt.Sprintf("%s:%d")`, which produces an
-  unusable address for IPv6.
+#### Изменено
 
-## v0.1.0 - Initial portfolio release
+- Расписание по умолчанию соответствует заданию: без флагов шлюз читает часы
+  устройства на пятой секунде каждой минуты.
+- Контейнеры пишут логи в stdout явно, а не из-за неудачной записи в файл.
+- Адрес API консоли (`FT12_API_URL`) читается при запуске, поэтому один образ
+  работает где угодно.
+- Go 1.26.8, gRPC 1.83.2 и `golang.org/x/net` 0.58.0 закрыли 24 достижимые
+  уязвимости.
+- Документация приведена в соответствие с проектом.
 
-Planned initial release scope:
+#### Исправлено
 
-- Go monorepo baseline.
-- FT1.2-like frame encoder/decoder.
-- Additive checksum and CRC-16/Modbus support.
-- Stream parser for fragmented TCP frames.
-- Read-time command model.
-- TCP emulator with fault modes and recent events.
-- Gateway polling service with reconnect/backoff.
-- gRPC control plane.
+- Время устройства кодировалось в местном поясе, а декодировалось как UTC, и
+  исправные часы показывали расхождение, равное смещению пояса.
+- Таймаут upstream отдавался как `502 Bad Gateway` вместо `504`, потому что
+  обёрнутый `context.DeadlineExceeded` сравнивался через `==`.
+- Окно состояния отбрасывало успешные опросы короче миллисекунды.
+- Нормализация конфигурации шлюза молча исправляла недопустимые значения вместо
+  того, чтобы их отклонять.
+- Адрес шлюза собирался через `fmt.Sprintf("%s:%d")`, что ломало IPv6.
+
+## v0.1.0 — первый портфолио-релиз
+
+- Базовый Go-монорепозиторий.
+- Кодер и декодер FT1.2-подобных кадров.
+- Аддитивная сумма и CRC-16/Modbus.
+- Потоковый парсер для фрагментированного TCP.
+- Модель команды read-time.
+- TCP-эмулятор с неисправностями и журналом событий.
+- Служба опроса с переподключением и отсрочкой.
+- Плоскость управления gRPC.
 - HTTP/JSON API.
-- React/Vite/Tailwind Web UI.
-- Docker Compose stack with nginx proxy.
-- Health, readiness, and metrics endpoints.
-- Optional Prometheus profile.
-- GitHub Actions CI.
-- Release, troubleshooting, examples, and repository governance docs.
+- Веб-интерфейс.
+- Стек Docker Compose.
+- Эндпоинты health, готовности и метрик.
+- Необязательный профиль Prometheus.
+- CI на GitHub Actions.
+- Документация по выпуску, неполадкам, примерам и правилам репозитория.

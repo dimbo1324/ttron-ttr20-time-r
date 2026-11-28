@@ -275,3 +275,36 @@ func TestSleepContext(t *testing.T) {
 		t.Fatalf("sleepContext() returned after %s", elapsed)
 	}
 }
+
+func TestServiceStopIsSafeForConcurrentCallers(t *testing.T) {
+	cfg := testGatewayConfig("127.0.0.1:1")
+	cfg.ConnectTimeout = 100 * time.Millisecond
+	service := newTestService(t, cfg)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	service.Start(ctx)
+	waitFor(t, 3*time.Second, func() bool { return service.Status().ConnectionAttempts >= 1 })
+
+	const callers = 4
+	results := make(chan error, callers)
+	for range callers {
+		go func() { results <- service.Stop() }()
+	}
+	for range callers {
+		select {
+		case err := <-results:
+			if err != nil {
+				t.Fatalf("Stop() = %v", err)
+			}
+		case <-time.After(3 * time.Second):
+			t.Fatal("a concurrent Stop() never returned")
+		}
+	}
+
+	// The service can be started again once every Stop has returned.
+	service.Start(ctx)
+	if err := service.Stop(); err != nil {
+		t.Fatalf("Stop() after restart = %v", err)
+	}
+}

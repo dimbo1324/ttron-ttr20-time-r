@@ -1,19 +1,21 @@
-# Legacy
+# Старые реализации
 
-The repository keeps previous implementations as reference material.
+[English](en/legacy.md) · **Русский**
+
+В репозитории хранятся предыдущие реализации — как справочный материал.
 
 ## Python
 
-`legacy/python` contains the original Python prototype. It uses a related but
-not identical FT1.2-like framing style and is useful for historical comparison.
+`legacy/python` — исходный прототип на Python. Он использует похожий, но не
+идентичный формат кадров и полезен для исторического сравнения.
 
 ## Go
 
-`legacy/go_sln` contains the previous separate Go client/server modules. The
-current active implementation has been migrated into the root monorepo under
-`cmd/` and `internal/`.
+`legacy/go_sln` — прежние раздельные Go-модули клиента и сервера. Активная
+реализация перенесена в корневой монорепозиторий (`cmd/` и `internal/`).
 
-## Build Policy
+## Политика сборки
 
-Legacy code is not part of the normal root `go test ./...` or `go build ./...`
-workflow. It should not be treated as active product code.
+Код из `legacy/` не входит в обычные `go test ./...` и `go build ./...` и не
+считается частью продукта. Активный код не может его импортировать — это
+проверяется автоматически.

@@ -44,9 +44,12 @@ type Ring struct {
 	full     bool
 }
 
+// DefaultCapacity is the ring size used when none is configured.
+const DefaultCapacity = 100
+
 func NewRing(capacity int) *Ring {
 	if capacity <= 0 {
-		capacity = 100
+		capacity = DefaultCapacity
 	}
 	return &Ring{capacity: capacity, records: make([]FrameRecord, capacity), nextID: 1}
 }

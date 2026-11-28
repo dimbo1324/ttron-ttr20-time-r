@@ -93,8 +93,8 @@ func TestComputeDriftWithoutTimeSpread(t *testing.T) {
 func TestComputeDriftClampsExtremeSlope(t *testing.T) {
 	items := []entry{
 		{at: sampleOrigin, skew: 0},
-		{at: sampleOrigin.Add(time.Nanosecond), skew: time.Hour},
-		{at: sampleOrigin.Add(2 * time.Nanosecond), skew: 2 * time.Hour},
+		{at: sampleOrigin.Add(MinDriftSpan), skew: 1000 * time.Hour},
+		{at: sampleOrigin.Add(2 * MinDriftSpan), skew: 2000 * time.Hour},
 	}
 	drift := computeDrift(items)
 
@@ -115,5 +115,24 @@ func TestComputeDriftNoisySeriesLowersFit(t *testing.T) {
 	}
 	if drift.Fit > 0.5 {
 		t.Fatalf("Fit = %f, want a low value for a noisy series", drift.Fit)
+	}
+}
+
+func TestDriftUndeterminedBelowMinimumSpan(t *testing.T) {
+	// Three samples a second apart: one second of quantisation would otherwise
+	// read as a drift of a day per day.
+	items := []entry{
+		{at: sampleOrigin, skew: 0},
+		{at: sampleOrigin.Add(time.Second), skew: time.Second},
+		{at: sampleOrigin.Add(2 * time.Second), skew: 2 * time.Second},
+	}
+
+	drift := computeDrift(items)
+
+	if drift.Determined {
+		t.Fatalf("drift over %s must stay undetermined, got %s/day", drift.Span, drift.PerDay)
+	}
+	if drift.Span != 2*time.Second {
+		t.Fatalf("Span = %s, want 2s", drift.Span)
 	}
 }

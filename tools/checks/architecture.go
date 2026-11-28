@@ -35,7 +35,6 @@ var boundaries = []boundary{
 	{modulePath + "/internal/protocol", "net/http", "the protocol must decode bytes, not sockets"},
 	{modulePath + "/internal/protocol", "google.golang.org/grpc", "the protocol must not know about a control plane"},
 	{modulePath + "/internal/protocol", modulePath + "/internal/config", "the protocol must not read the process's configuration"},
-	{modulePath + "/internal/protocol", modulePath + "/internal/logging", "the protocol must return errors, not write logs"},
 	{modulePath + "/internal/protocol", modulePath + "/internal/platform/logging", "the protocol must return errors, not write logs"},
 	{modulePath + "/internal/protocol", modulePath + "/internal/emulator", "the protocol must not depend on either side that speaks it"},
 	{modulePath + "/internal/protocol", modulePath + "/internal/gateway", "the protocol must not depend on either side that speaks it"},

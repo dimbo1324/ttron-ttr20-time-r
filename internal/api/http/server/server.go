@@ -12,6 +12,15 @@ import (
 	"github.com/dimbo1324/ttron-ttr20-time-r/internal/api/http/middleware"
 )
 
+// Defaults for a Config that leaves a timeout unset.
+const (
+	DefaultReadTimeout  = 5 * time.Second
+	DefaultWriteTimeout = 10 * time.Second
+	DefaultIdleTimeout  = 60 * time.Second
+	// ShutdownTimeout bounds how long in-flight requests get to finish.
+	ShutdownTimeout = 5 * time.Second
+)
+
 type Logger interface {
 	Printf(format string, v ...any)
 }
@@ -35,15 +44,9 @@ type Server struct {
 }
 
 func New(cfg Config, handler http.Handler, logger Logger) *Server {
-	if cfg.ReadTimeout <= 0 {
-		cfg.ReadTimeout = 5 * time.Second
-	}
-	if cfg.WriteTimeout <= 0 {
-		cfg.WriteTimeout = 10 * time.Second
-	}
-	if cfg.IdleTimeout <= 0 {
-		cfg.IdleTimeout = 60 * time.Second
-	}
+	cfg.ReadTimeout = orDefault(cfg.ReadTimeout, DefaultReadTimeout)
+	cfg.WriteTimeout = orDefault(cfg.WriteTimeout, DefaultWriteTimeout)
+	cfg.IdleTimeout = orDefault(cfg.IdleTimeout, DefaultIdleTimeout)
 	wrapped := middleware.Chain(
 		handler,
 		middleware.RequestID(),
@@ -61,11 +64,12 @@ func New(cfg Config, handler http.Handler, logger Logger) *Server {
 		cfg:    cfg,
 		logger: logger,
 		server: &http.Server{
-			Addr:         cfg.Address,
-			Handler:      wrapped,
-			ReadTimeout:  cfg.ReadTimeout,
-			WriteTimeout: cfg.WriteTimeout,
-			IdleTimeout:  cfg.IdleTimeout,
+			Addr:              cfg.Address,
+			Handler:           wrapped,
+			ReadHeaderTimeout: cfg.ReadTimeout,
+			ReadTimeout:       cfg.ReadTimeout,
+			WriteTimeout:      cfg.WriteTimeout,
+			IdleTimeout:       cfg.IdleTimeout,
 		},
 	}
 }
@@ -86,7 +90,7 @@ func (s *Server) Run(ctx context.Context) error {
 	go func() {
 		select {
 		case <-ctx.Done():
-			shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			shutdownCtx, cancel := context.WithTimeout(context.Background(), ShutdownTimeout)
 			defer cancel()
 			_ = s.server.Shutdown(shutdownCtx)
 		case <-done:
@@ -103,6 +107,8 @@ func (s *Server) Run(ctx context.Context) error {
 	return err
 }
 
+// Addr is the address the server is listening on, nil before Run binds it.
+// With a ":0" address it is the only way to learn the chosen port.
 func (s *Server) Addr() net.Addr {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
@@ -110,4 +116,11 @@ func (s *Server) Addr() net.Addr {
 		return nil
 	}
 	return s.ln.Addr()
+}
+
+func orDefault(value, fallback time.Duration) time.Duration {
+	if value <= 0 {
+		return fallback
+	}
+	return value
 }

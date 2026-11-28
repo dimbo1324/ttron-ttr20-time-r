@@ -4,10 +4,11 @@ import (
 	"flag"
 	"fmt"
 	"net"
-	"os"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/dimbo1324/ttron-ttr20-time-r/internal/observability/events"
 )
 
 type EmulatorConfig struct {
@@ -36,6 +37,9 @@ type EmulatorConfig struct {
 	IdentityFirmware     string
 }
 
+// defaultEmulatorReadTimeout closes a connection that stays silent this long.
+const defaultEmulatorReadTimeout = 300 * time.Second
+
 func DefaultEmulator() EmulatorConfig {
 	return EmulatorConfig{
 		Host:                 "127.0.0.1",
@@ -45,10 +49,10 @@ func DefaultEmulator() EmulatorConfig {
 		AdapterAddr:          1,
 		LogFile:              "runtime/logs/ft12-emulator.log",
 		GRPCListen:           ":9100",
-		ReadTimeout:          300,
-		ReadTimeoutDuration:  300 * time.Second,
+		ReadTimeout:          int(defaultEmulatorReadTimeout / time.Second),
+		ReadTimeoutDuration:  defaultEmulatorReadTimeout,
 		WriteTimeoutDuration: 5 * time.Second,
-		RecentSize:           100,
+		RecentSize:           events.DefaultCapacity,
 		ClockOffset:          0,
 		ClockDrift:           0,
 		IdentityModel:        "TTR20",
@@ -105,14 +109,6 @@ func LoadEmulator(args []string) (*EmulatorConfig, error) {
 	return &c, nil
 }
 
-func MustLoadEmulatorFromOS() *EmulatorConfig {
-	cfg, err := LoadEmulator(os.Args[1:])
-	if err != nil {
-		panic(err)
-	}
-	return cfg
-}
-
 func (c *EmulatorConfig) Normalize() {
 	if c.CRCMode == "" {
 		c.CRCMode = "sum"
@@ -120,7 +116,9 @@ func (c *EmulatorConfig) Normalize() {
 	if c.ResponseDelay == 0 && c.DelayMs > 0 {
 		c.ResponseDelay = time.Duration(c.DelayMs) * time.Millisecond
 	}
-	if c.ReadTimeoutDuration == 300*time.Second && c.ReadTimeout != 300 {
+	// The legacy -readtimeout flag (whole seconds) applies only when the
+	// duration flag was left at its default.
+	if c.ReadTimeoutDuration == defaultEmulatorReadTimeout && c.ReadTimeout != int(defaultEmulatorReadTimeout/time.Second) {
 		c.ReadTimeoutDuration = time.Duration(c.ReadTimeout) * time.Second
 	}
 	if strings.TrimSpace(c.IdentityModel) == "" {

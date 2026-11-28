@@ -35,7 +35,7 @@ func (h *Handler) exportEventsJSON(w http.ResponseWriter, r *http.Request) {
 	if !requireMethod(w, r, http.MethodGet) {
 		return
 	}
-	limit, ok := parseLimit(w, r, 100)
+	limit, ok := parseLimit(w, r, DefaultListLimit)
 	if !ok {
 		return
 	}
@@ -60,7 +60,7 @@ func (h *Handler) exportEventsCSV(w http.ResponseWriter, r *http.Request) {
 	if !requireMethod(w, r, http.MethodGet) {
 		return
 	}
-	limit, ok := parseLimit(w, r, 100)
+	limit, ok := parseLimit(w, r, DefaultListLimit)
 	if !ok {
 		return
 	}
@@ -82,7 +82,7 @@ func (h *Handler) exportOverviewJSON(w http.ResponseWriter, r *http.Request) {
 	if !requireMethod(w, r, http.MethodGet) {
 		return
 	}
-	limit, ok := parseLimit(w, r, 50)
+	limit, ok := parseLimit(w, r, DefaultExportLimit)
 	if !ok {
 		return
 	}

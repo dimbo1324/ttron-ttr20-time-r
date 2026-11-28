@@ -1,84 +1,86 @@
-# Development
+# Разработка
 
-## Toolchain
+[English](en/development.md) · **Русский**
 
-- Go `1.26` (the exact version is in `go.mod`).
-- Node 22 for the console (`web/package.json` sets the floor), and pnpm 9,
-  which is the version CI installs.
-- Docker for the Compose stack; every check that needs it says so and skips
-  when it is absent.
+## Инструменты
 
-The repository is one root Go module on purpose. `go.work` is not used.
+- Go `1.27` (точная версия — в `go.mod`).
+- Node 24 для консоли и pnpm 12 (закреплён полем `packageManager` в
+  `web/package.json`; `corepack enable` подхватит нужную версию).
+- Docker для стека Compose; проверки, которым он нужен, сообщают об этом и
+  пропускаются, если его нет.
 
-## The short version
+Репозиторий — один корневой Go-модуль; `go.work` не используется.
+
+## Коротко
 
 ```sh
 go run ./tools/checks release
 ```
 
-Formatting, dependency boundaries, documentation links, `go vet`, the test
-suite, the build, Compose configuration and a cleanup dry-run — cheapest
-first, so a missing `gofmt` is a five-second answer rather than one that
-arrives after a Compose build.
+Форматирование, границы зависимостей, ссылки в документации, `go vet`, тесты,
+сборка, конфигурация Compose и пробная очистка — от дешёвого к дорогому, чтобы
+неотформатированный файл обнаруживался за пять секунд, а не после сборки
+Compose.
 
-With `make`, the same thing is `make release-check`; `make verify` is the
-subset that does not need Docker.
+С `make` то же самое — `make release-check`; `make verify` — подмножество без
+Docker.
 
-## Running the services
+## Запуск сервисов
 
 ```sh
 go run ./cmd/ft12-emulator -listen 127.0.0.1:9000 -grpc-listen 127.0.0.1:9100
 go run ./cmd/ft12-gateway  -target 127.0.0.1:9000 -grpc-listen 127.0.0.1:9200
 go run ./cmd/ft12-api      -http-listen 127.0.0.1:8080 -emulator-grpc 127.0.0.1:9100 -gateway-grpc 127.0.0.1:9200
-go run ./cmd/ft12-client   -host 127.0.0.1 -port 9000 -crc sum
+go run ./cmd/ft12-client   -host 127.0.0.1 -port 9000 -crc sum -pollstep 5
 ```
 
-With no flags at all, the gateway does what the brief asks: reads the device
-clock on the fifth second of every minute. For a bench you are watching, ask
-for a fixed rate instead:
+Без флагов шлюз делает то, что требует задание: читает часы устройства на пятой
+секунде каждой минуты. Для стенда, за которым вы наблюдаете, удобнее
+фиксированный темп:
 
 ```sh
 go run ./cmd/ft12-gateway -target 127.0.0.1:9000 -schedule interval -interval 1s
 ```
 
-CRC-16/Modbus instead of the additive checksum, on both ends:
+CRC-16/Modbus вместо аддитивной суммы — с обеих сторон:
 
 ```sh
 go run ./cmd/ft12-emulator -listen 127.0.0.1:9000 -mode crc16
 go run ./cmd/ft12-gateway  -target 127.0.0.1:9000 -mode crc16
 ```
 
-A fleet rather than one device:
+Парк устройств вместо одного:
 
 ```sh
 go run ./cmd/ft12-gateway -devices examples/devices.demo.json
 ```
 
-## The console
+## Консоль
 
 ```sh
 pnpm --dir web install
-pnpm --dir web dev        # http://localhost:3000/en
-pnpm --dir web test
+pnpm --dir web dev        # http://localhost:3000, /upstream -> FT12_API_URL
 pnpm --dir web typecheck
-pnpm --dir web lint
+pnpm --dir web lint       # Biome
+pnpm --dir web test       # Vitest
 pnpm --dir web build
+pnpm --dir web check      # всё четыре
 ```
 
-`make lint-web` runs ESLint through the same path CI does.
+Устройство `web/` описано в [Веб-консоли](console.md).
 
-## Everything at once
+## Всё сразу
 
 ```sh
 docker compose up --build
 docker compose down -v
 ```
 
-The console lands on `http://localhost:3000/en` and the API on
-`http://localhost:8080`. For hot reload against a bind-mounted source tree,
-see the development overlay in [Docker](docker.md).
+Консоль — `http://localhost:3000`, API — `http://localhost:8080`. Оверлей с
+горячей перезагрузкой — в [Docker](docker.md).
 
-## Individual builds
+## Отдельные сборки
 
 ```sh
 go build -o bin/ft12-emulator    ./cmd/ft12-emulator
@@ -89,108 +91,86 @@ go build -o bin/ft12-cli         ./cmd/ft12-cli
 go build -o bin/ft12-healthcheck ./cmd/ft12-healthcheck
 ```
 
-## Repository checks
+## Проверки репозитория
 
-The rules the compiler and the test suite cannot express live in
-`tools/checks`, one Go command with a subcommand each:
+Правила, которые не выразить компилятором и тестами, живут в `tools/checks` —
+одной Go-команде с подкомандами:
 
 ```sh
-go run ./tools/checks architecture    # dependency boundaries
-go run ./tools/checks format          # gofmt over tracked Go files
-go run ./tools/checks ignored         # source .gitignore is hiding
-go run ./tools/checks doc-links       # local Markdown links resolve
-go run ./tools/checks coverage        # summarise the profile, enforce a floor
-go run ./tools/checks clean-runtime   # remove build and runtime artefacts
-go run ./tools/checks release         # all of the above, plus tests and build
+go run ./tools/checks architecture    # границы зависимостей
+go run ./tools/checks format          # gofmt по отслеживаемым Go-файлам
+go run ./tools/checks ignored         # исходники, скрытые .gitignore
+go run ./tools/checks doc-links       # локальные ссылки в Markdown
+go run ./tools/checks coverage        # сводка покрытия и нижняя граница
+go run ./tools/checks clean-runtime   # удаление артефактов сборки и запуска
+go run ./tools/checks release         # всё перечисленное плюс тесты и сборка
 ```
 
-One Go program rather than five pairs of shell and PowerShell scripts, so
-"what CI runs" and "what I can run" are the same sentence on every platform.
+Одна Go-программа вместо пар скриптов shell и PowerShell: то, что запускает CI,
+и то, что можно запустить локально, совпадает на любой платформе.
 
-The `ignored` check is there because of one afternoon. `.gitignore` carried
-`coverage.*` from the first commit, meaning coverage artefacts; a later commit
-added `tools/checks/coverage.go`, and the pattern swallowed it. The file never
-appeared in `git status`, `git add -A` skipped it silently, and every check
-passed locally because locally the file existed. CI cloned the repository and
-failed eight jobs on `undefined: runCoverage`. A too-broad ignore pattern does
-not fail on the machine that has the file; it fails on every machine that does
-not.
+Проверка `ignored` появилась после случая, когда шаблон `coverage.*` в
+`.gitignore` молча спрятал исходник `tools/checks/coverage.go`: локально всё
+работало, а CI на чистом клоне падал. Слишком широкий шаблон не ломает машину,
+на которой файл есть, — он ломает все остальные.
 
-The architecture check keeps `internal/protocol` independent of transports,
-config, logging, the service packages and the adapters, and keeps the emulator
-and gateway independent of each other. It reads the real import graph from
-`go list`, so it sees a forbidden package reached through two hops as clearly
-as a direct import, and reports the chain and the line the first hop is
-written on. Production code is checked transitively; test files are checked
-for direct imports only.
+Проверка архитектуры держит `internal/protocol` независимым от транспортов,
+конфигурации, логирования, сервисов и адаптеров, а эмулятор и шлюз — независимыми
+друг от друга. Она читает реальный граф импортов из `go list` и сообщает цепочку
+и строку первого шага.
 
-## Linters
+## Линтеры
 
 ```sh
 make lint        # golangci-lint
-make lint-web    # ESLint
+make lint-web    # Biome
 ```
 
-`golangci-lint` runs the standard set plus `bodyclose`, `errorlint`,
-`unconvert`, `nilerr` and `misspell`; `errcheck` is relaxed inside `_test.go`,
-where an unchecked `Close` is noise rather than a defect. The configuration is
-`.golangci.yml` and needs golangci-lint v2.
+`golangci-lint` запускает стандартный набор плюс `bodyclose`, `errorlint`,
+`unconvert`, `nilerr` и `misspell`; в `_test.go` ослаблен `errcheck`.
+Конфигурация — `.golangci.yml`, нужен golangci-lint v2.
 
-The console uses ESLint's flat config (`web/eslint.config.mjs`) against
-`eslint-config-next`. It is a real configuration rather than the `next lint`
-that Next 16 removed: that command read "lint" as a directory name and exited
-zero, which is worse than having no linter at all.
+Консоль использует Biome (`web/biome.json`) для линтинга и форматирования с
+рекомендованным набором правил.
 
-## Logs and reports
+## Логи и отчёты
 
-Everything a run produces goes under `runtime/`, which is gitignored and
-removed by `go run ./tools/checks clean-runtime`:
+Всё, что создаёт запуск, попадает в `runtime/` (игнорируется Git, удаляется
+`go run ./tools/checks clean-runtime`):
 
 ```text
-runtime/logs/       service logs, when a service is given a log file
-runtime/reports/    coverage and test output for both stacks
+runtime/logs/       логи сервисов, если задан файл лога
+runtime/reports/    покрытие и результаты тестов обоих стеков
 ```
 
-Service logs default to `runtime/logs/<service>.log`. `-log <path>` moves one;
-`-log ""` sends it to stdout, which is what the Compose stack does. Do not log
-secrets or request bodies — protocol frame hex is logged, and is local
-diagnostic data.
+Логи сервисов по умолчанию — `runtime/logs/<service>.log`. `-log <путь>`
+переносит лог, `-log ""` направляет его в stdout (так работает Compose). Не
+логируйте секреты и тела запросов; hex кадров — локальная диагностика.
 
 ```sh
 make reports
 ```
 
-Writes `go-coverage.out` and an HTML view of it, the same for the console
-under `web-coverage/`, and the machine-readable run of each suite.
-
-The Go profile is measured with `-coverpkg=./...`, so a package counts as
-covered by whichever test exercises it rather than only by tests living beside
-it. That flag also makes every test binary report on every package, so the raw
-profile names the same span once per binary; the coverage subcommand folds
-those before counting.
+Пишет `go-coverage.out` с HTML-отчётом и покрытие консоли (HTML, lcov и JSON-
+сводку) в `web-coverage/`.
 
 ```sh
 go run ./tools/checks coverage --min 70
 ```
 
-Summarises the profile and fails below a floor. It reports hand-written code
-separately from the total, because the protobuf output is nearly a quarter of
-the statements in this module and a number that moves when the schema changes
-rather than when the tests do is measuring the wrong thing.
+Выводит сводку и падает ниже нижней границы. Написанный вручную код считается
+отдельно от сгенерированного protobuf.
 
-## Documentation media
+## Скриншоты для документации
 
-The screenshots and animations in [the tour](tour.md) are produced by a script
-against a running stack — see [tools/docmedia](../tools/docmedia/README.md).
-They are not part of the ordinary build; run them after an interface change.
+Скриншоты в `docs/media/` (русские) и `docs/media/en/` (английские) делает
+скрипт на работающей консоли — см. [tools/docmedia](../tools/docmedia/README.md).
+Он не входит в обычную сборку; запускайте его после изменения интерфейса.
 
-## Active and legacy code
+## Активный и старый код
 
-Active Go code lives in `cmd/`, `internal/` and `tools/`. `legacy/python` and
-`legacy/go_sln` are kept for comparison and are excluded from formatting,
-build and test policy. Active code must not import them, which the
-architecture check enforces.
+Активный Go-код — в `cmd/`, `internal/` и `tools/`. `legacy/python` и
+`legacy/go_sln` хранятся для сравнения и исключены из политики форматирования,
+сборки и тестов. Активный код не может их импортировать — это проверяется.
 
-`.gitattributes` pins LF for the text formats this repository uses. The format
-check compares `gofmt` output after normalising CRLF/LF, so a Windows checkout
-does not fail on line endings alone while real formatting drift still does.
+`.gitattributes` закрепляет LF для текстовых форматов репозитория.

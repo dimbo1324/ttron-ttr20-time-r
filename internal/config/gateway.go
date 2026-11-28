@@ -4,11 +4,12 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	"os"
 	"time"
 
 	"github.com/dimbo1324/ttron-ttr20-time-r/internal/clock"
+	"github.com/dimbo1324/ttron-ttr20-time-r/internal/devices"
 	"github.com/dimbo1324/ttron-ttr20-time-r/internal/health"
+	"github.com/dimbo1324/ttron-ttr20-time-r/internal/observability/events"
 	"github.com/dimbo1324/ttron-ttr20-time-r/internal/retry"
 	"github.com/dimbo1324/ttron-ttr20-time-r/internal/schedule"
 )
@@ -56,22 +57,30 @@ type GatewayConfig struct {
 // The cost is a sharp edge worth knowing about: an aligned schedule needs its
 // offset to fall inside its interval, so shortening the interval alone can
 // make the pair invalid. Validate says so by name; see below.
+// Reconnect backoff: the first wait, doubled on each failure up to the cap.
+const (
+	DefaultBackoffInitial = 500 * time.Millisecond
+	DefaultBackoffMax     = 5 * time.Second
+	// DefaultPollOffset puts the default aligned poll on second :05 of each minute.
+	DefaultPollOffset = 5 * time.Second
+)
+
 func DefaultGateway() GatewayConfig {
 	return GatewayConfig{
 		Target:         "127.0.0.1:9000",
 		CRCMode:        "sum",
 		AdapterAddr:    1,
 		PollInterval:   time.Minute,
-		RequestTimeout: 1500 * time.Millisecond,
-		ConnectTimeout: 2 * time.Second,
-		BackoffInitial: 500 * time.Millisecond,
-		BackoffMax:     5 * time.Second,
-		RecentSize:     100,
+		RequestTimeout: devices.DefaultRequestTimeout,
+		ConnectTimeout: devices.DefaultConnectTimeout,
+		BackoffInitial: DefaultBackoffInitial,
+		BackoffMax:     DefaultBackoffMax,
+		RecentSize:     events.DefaultCapacity,
 		LogFile:        "runtime/logs/ft12-gateway.log",
 		GRPCListen:     ":9200",
 
 		ScheduleMode:  string(schedule.ModeAligned),
-		PollOffset:    5 * time.Second,
+		PollOffset:    DefaultPollOffset,
 		RetryAttempts: retry.DefaultAttempts,
 		RetryDelay:    retry.DefaultDelay,
 
@@ -128,14 +137,6 @@ func LoadGateway(args []string) (*GatewayConfig, error) {
 		return nil, err
 	}
 	return &c, nil
-}
-
-func MustLoadGatewayFromOS() *GatewayConfig {
-	cfg, err := LoadGateway(os.Args[1:])
-	if err != nil {
-		panic(err)
-	}
-	return cfg
 }
 
 func (c *GatewayConfig) Normalize() {

@@ -1,107 +1,87 @@
-# Troubleshooting
+# Устранение неполадок
 
-## Go Toolchain
+[English](en/troubleshooting.md) · **Русский**
 
-The module currently declares Go `1.26`.
+## Версия Go
 
-Symptoms:
+Модуль объявляет Go `1.27.4`; при `GOTOOLCHAIN=auto` (по умолчанию) более старый
+локальный Go сам скачает нужную версию.
 
-- `go: errors parsing go.mod`
-- `go: unknown directive`
-- CI works but local build fails
+Признаки: `go: errors parsing go.mod`, `go: unknown directive`, в CI сборка
+проходит, локально — нет.
 
-Actions:
+Что делать: установить версию из `go.mod`, проверить `go version` и
+`go env GOMOD` из корня репозитория.
 
-- Install the Go version declared in `go.mod`.
-- Run `go version`.
-- Run `go env GOMOD` from the repository root.
+## Docker-демон недоступен
 
-## Docker Daemon Unavailable
+Признаки: `Cannot connect to the Docker daemon`; `docker compose config`
+работает, а build/up — нет.
 
-Symptoms:
+Что делать: запустить Docker Desktop или службу Docker, проверить `docker info`.
+Без Docker всё равно можно прогнать проверки Go, архитектуры и ссылок.
 
-- `Cannot connect to the Docker daemon`
-- `docker compose config` works but build/up fails
+## Ошибки реестра образов (EOF, pull)
 
-Actions:
+Временные сетевые сбои при загрузке `golang`, `node`, `nginx`, distroless или
+Prometheus. Повторите `docker compose build`, выполните `docker pull` для
+проблемного образа, проверьте прокси и файрвол.
 
-- Start Docker Desktop or the Docker service.
-- Run `docker info`.
-- If Docker is unavailable, still run Go, architecture, and doc-link checks.
+## Порты заняты
 
-## Docker Registry EOF Or Pull Errors
+Порты по умолчанию: `9000` — TCP эмулятора, `9100` — gRPC эмулятора, `9200` —
+gRPC шлюза, `8080` — HTTP API, `3000` — консоль, `9090` — Prometheus.
 
-Transient registry/network errors can happen while pulling `golang`,
-distroless, or Prometheus images.
-
-Actions:
-
-- Retry `docker compose build`.
-- Run `docker pull` for the failing image.
-- Check network/proxy/firewall settings.
-
-## Ports Already In Use
-
-Default ports:
-
-- `9000`: emulator TCP
-- `9100`: emulator gRPC
-- `9200`: gateway gRPC
-- `8080`: HTTP API
-- `3000`: web console
-- `9090`: Prometheus
-
-Windows check:
+Проверка в Windows:
 
 ```powershell
 Get-NetTCPConnection -LocalPort 9000,9100,9200,8080,3000,9090 -ErrorAction SilentlyContinue
 ```
 
-Stop stale Compose services:
+Остановить старый стек:
 
-```powershell
+```sh
 docker compose down -v
 ```
 
-## API Readiness Fails
+`pnpm --dir web dev` и контейнер `ft12-console` оба используют порт 3000:
+остановите одно, прежде чем запускать другое, иначе `docker compose up`
+завершится ошибкой «ports are not available».
 
-`/api/v1/ready` returns `503` when the API cannot reach emulator or gateway
-gRPC upstreams.
+## Консоль пишет «API недоступен»
 
-Actions:
+Живой источник обращается к ft12-api через `/upstream` на собственном origin
+консоли. Проверьте по порядку:
 
-- Check `docker compose ps`.
-- Check `docker compose logs ft12-emulator ft12-gateway ft12-api`.
-- Verify API flags:
-  - `-emulator-grpc ft12-emulator:9100` in Compose
-  - `-gateway-grpc ft12-gateway:9200` in Compose
+- API отвечает напрямую: `curl http://127.0.0.1:8080/api/v1/health`;
+- в разработке Vite запущен с правильным `FT12_API_URL` (по умолчанию
+  `http://127.0.0.1:8080`);
+- в Docker отвечает `curl http://127.0.0.1:3000/upstream/api/v1/health`, а в
+  `docker compose logs ft12-console` нет ошибок upstream.
 
-## HTTP Client Cannot Reach API
+Источник «Стенд» бэкенд не требует — переключитесь на него, чтобы исключить
+саму консоль.
 
-The API listens on `http://localhost:8080` locally and in Docker Compose.
+## Готовность API не проходит
 
-Actions:
+`/api/v1/ready` возвращает `503`, если API не достаёт до gRPC эмулятора или
+шлюза. Проверьте `docker compose ps`,
+`docker compose logs ft12-emulator ft12-gateway ft12-api` и флаги API в Compose:
+`-emulator-grpc ft12-emulator:9100`, `-gateway-grpc ft12-gateway:9200`.
 
-- Check `http://localhost:8080/health`.
-- Check `http://localhost:8080/api/v1/ready`.
-- Check `docker compose logs ft12-api`.
+## Цель Prometheus недоступна
 
-## Prometheus Target Unavailable
-
-Run:
-
-```powershell
+```sh
 docker compose --profile observability up -d --build
 ```
 
-Open `http://localhost:9090`, then inspect targets. The expected scrape target
-is `ft12-api:8080/metrics`.
+Откройте `http://localhost:9090` и проверьте цели; ожидается
+`ft12-api:8080/metrics`.
 
-## Windows Without `make`
+## Windows без `make`
 
-`make` and `sh` are often unavailable on Windows. Nothing here needs them: the
-repository's checks are one Go program, so the command is identical on every
-platform.
+Ничего здесь `make` не требует: проверки репозитория — одна Go-программа,
+команды одинаковы на всех платформах.
 
 ```sh
 go run ./tools/checks release
@@ -109,39 +89,21 @@ go run ./tools/checks architecture
 go run ./tools/checks doc-links
 ```
 
-Git may warn that LF will be replaced by CRLF. That warning is expected in some
-Windows configurations and does not imply a content change by itself.
+Предупреждение Git о замене LF на CRLF в некоторых конфигурациях Windows
+ожидаемо и само по себе не означает изменения содержимого.
 
-## Windows CI Go Formatting Fails
+## Проверка форматирования Go падает в Windows CI
 
-Symptoms:
+Выполните `go fmt ./...` и `go run ./tools/checks format`, убедитесь, что
+`.gitattributes` на месте. Проверка нормализует CRLF/LF, так что падение
+означает реальное расхождение форматирования. `legacy/` в исправления не
+включайте.
 
-- `Backend (windows-latest)` prints a long list of `.go` files.
-- The list includes active Go files and possibly legacy reference files.
+## Копятся логи и временные файлы
 
-Actions:
-
-- Run `go fmt ./...`.
-- Run `go run ./tools/checks format`.
-- Check that `.gitattributes` is present.
-- Do not include `legacy/` in active formatting/build/test fixes unless legacy
-  reference code is intentionally being changed.
-
-The CI format script normalizes CRLF/LF while comparing `gofmt` output, so a
-failure means real formatting drift in active Go code.
-
-## Logs Or Runtime Files Accumulate
-
-Service logs default to `runtime/logs`. This folder is ignored by Git.
-
-Preview cleanup:
+Логи сервисов по умолчанию пишутся в `runtime/logs` (игнорируется Git).
 
 ```sh
 go run ./tools/checks clean-runtime --dry-run
-```
-
-Then remove them:
-
-```sh
 go run ./tools/checks clean-runtime
 ```

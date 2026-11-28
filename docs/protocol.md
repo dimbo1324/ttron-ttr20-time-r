@@ -1,198 +1,153 @@
-# Protocol
+# Протокол
 
-The wire format, and the package that implements it.
+[English](en/protocol.md) · **Русский**
 
-`internal/protocol` is intentionally independent of TCP, gRPC, Docker, config,
-logging and the emulator and gateway service packages. It uses the Go standard
-library only, and the architecture check keeps it that way.
+Формат кадра на линии и пакет, который его реализует.
 
-## Package Layout
+`internal/protocol` намеренно не зависит от TCP, gRPC, Docker, конфигурации,
+логирования и сервисных пакетов эмулятора и шлюза. Он использует только
+стандартную библиотеку Go, и проверка архитектуры следит за этим.
+
+## Структура пакета
 
 ```text
 internal/protocol/
-  checksum/   checksum modes, sum8, CRC16, compute/verify helpers
-  frame/      frame model, encoder, decoder, typed errors, stream parser
-  command/    command IDs and read-time request/response payloads
-  codec/      high-level read-time frame helpers
+  checksum/   режимы контрольной суммы, sum8, CRC16, вычисление и проверка
+  frame/      модель кадра, кодер, декодер, типизированные ошибки, потоковый парсер
+  command/    коды команд и полезная нагрузка запросов/ответов
+  codec/      высокоуровневые помощники для кадров read-time и read-identity
 ```
 
-## Frame Format
+## Формат кадра
 
-The active wire format is a simplified FT1.2-like variable-length frame:
+Активный формат — упрощённый кадр переменной длины в духе FT1.2:
 
 ```text
 0x68 | LEN | 0x68 | CONTROL | ADDRESS | DATA... | CHECKSUM | 0x16
 ```
 
-Byte semantics:
+Назначение байтов:
 
-- `0x68`: start byte;
-- `LEN`: length of `CONTROL + ADDRESS + DATA`;
-- repeated `0x68`: variable-length frame marker;
-- `CONTROL`: one protocol control byte;
-- `ADDRESS`: one adapter/device address byte;
-- `DATA`: zero or more command payload bytes;
-- `CHECKSUM`: one `sum` byte or two `crc16` bytes;
-- `0x16`: end byte.
+- `0x68` — стартовый байт;
+- `LEN` — длина `CONTROL + ADDRESS + DATA`;
+- повторный `0x68` — признак кадра переменной длины;
+- `CONTROL` — управляющий байт;
+- `ADDRESS` — адрес адаптера/устройства;
+- `DATA` — ноль или больше байтов полезной нагрузки;
+- `CHECKSUM` — один байт в режиме `sum` или два в режиме `crc16`;
+- `0x16` — стоп-байт.
 
-The current Go client sends request control `0x00` and the emulator returns
-responses with bit `0x80` set on the request control byte.
+Запросы отправляются с управляющим байтом `0x00` (`codec.RequestControl`),
+ответ эмулятора несёт тот же байт с установленным битом `0x80`
+(`codec.ResponseBit`).
 
-## Checksum Modes
+## Режимы контрольной суммы
 
 `sum`:
 
-- one byte;
-- additive checksum modulo 256;
-- computed over `CONTROL + ADDRESS + DATA`.
+- один байт;
+- сумма по модулю 256;
+- считается по `CONTROL + ADDRESS + DATA`.
 
 `crc16`:
 
-- two bytes;
-- CRC-16/Modbus algorithm, polynomial `0xA001`, initial value `0xFFFF`;
-- little-endian on the wire;
-- computed over `CONTROL + ADDRESS + DATA`.
+- два байта;
+- CRC-16/Modbus: полином `0xA001`, начальное значение `0xFFFF`;
+- младший байт передаётся первым;
+- считается по `CONTROL + ADDRESS + DATA`.
 
-Decoding is mode-aware because checksum length changes the expected frame size.
+Декодирование зависит от режима, потому что длина суммы меняет ожидаемый размер
+кадра.
 
-## Commands
+## Команды
 
-Commands are registered in a small registry (`command.DefaultRegistry`) that
-maps IDs to names and descriptions. Two commands are modeled as first-class:
+Команды зарегистрированы в небольшом реестре (`command.DefaultRegistry`),
+который сопоставляет коды с именами и описаниями. Полноценно моделируются две:
 
 ```text
 0x01  read-time
 0x02  read-identity
 ```
 
-Unknown command IDs are answered by the emulator with a generic ACK frame.
+На неизвестные команды эмулятор отвечает общим кадром ACK.
 
-## Read-Time Command
+## Команда read-time
 
-Command ID:
-
-```text
-0x01
-```
-
-Read-time request payload:
-
-```text
-DATA = 0x01
-```
-
-Example request in `sum` mode:
+Запрос: `DATA = 0x01`. Пример в режиме `sum`:
 
 ```text
 68 03 68 00 01 01 02 16
 ```
 
-Read-time response payload:
+Ответ:
 
 ```text
 DATA = 0x01 + ASCII("YYYY-MM-DD HH:MM:SS")
 ```
 
-Timestamp layout:
+Пакет `command` проверяет код команды, длину и формат метки времени.
 
-```text
-2006-01-02 15:04:05
-```
+### Часовой пояс метки времени
 
-The command package validates command IDs, timestamp length, and timestamp
-format.
+Метка времени на линии — «наивное» местное время без пояса и смещения. Поэтому
+кодирование и декодирование обязаны договориться, к какому поясу она относится,
+иначе каждое показание сдвинуто на разницу поясов.
 
-### Timestamp Zone
+`BuildReadTimeResponse` выводит время в поясе переданного `time.Time`.
+`ParseReadTimeResponseIn` толкует метку в явно заданном поясе, а
+`ParseReadTimeResponse` по умолчанию использует `time.Local`. Кодек хранит тот
+же выбор в `Codec.Location` (по умолчанию `time.Local`, меняется через
+`WithLocation`) и использует его в обе стороны, так что круговой обмен
+симметричен.
 
-The wire timestamp is a naive local wall clock: it carries no zone or offset.
-Encoding and decoding must therefore agree on which zone that wall clock
-belongs to, or every reading is offset by the difference between them.
+Для мониторинга часов это существенно: если устройство пишет местное время, а
+шлюз читает его как UTC, появляется ложное расхождение, ровно равное смещению
+пояса.
 
-`BuildReadTimeResponse` renders whatever zone the supplied `time.Time` carries.
-`ParseReadTimeResponseIn` interprets the timestamp in an explicit location, and
-`ParseReadTimeResponse` defaults to `time.Local`. The codec carries the same
-choice in `Codec.Location` (also `time.Local` by default, overridable with
-`WithLocation`), and uses it for both directions so a round trip is symmetric.
+## Команда read-identity
 
-This matters for clock skew monitoring: reading a device timestamp as UTC while
-the device rendered local wall-clock time produces a false skew exactly equal to
-the zone offset.
-
-## Read-Identity Command
-
-Command ID:
-
-```text
-0x02
-```
-
-Read-identity request payload:
-
-```text
-DATA = 0x02
-```
-
-Read-identity response payload:
+Запрос: `DATA = 0x02`. Ответ:
 
 ```text
 DATA = 0x02 + ASCII("MODEL|SERIAL|FIRMWARE")
 ```
 
-The three fields are separated by `|`, must all be non-empty, and the body is
-capped at 96 bytes. The gateway probes this command once per connection and
-remembers a device that does not support it, so an unsupported device costs one
-request per connection and never fails a poll.
+Три поля разделены `|`, все обязаны быть непустыми, тело ограничено 96 байтами.
+Шлюз запрашивает паспорт один раз за соединение и запоминает устройство,
+которое команду не поддерживает: такое устройство стоит одного запроса на
+соединение и никогда не проваливает опрос.
 
-## Streaming Parser
+## Потоковый парсер
 
-TCP is a byte stream, so the frame package includes a `StreamParser`.
+TCP — это поток байтов, поэтому в пакете `frame` есть `StreamParser`. Он:
 
-The parser:
+- принимает фрагменты произвольного размера;
+- хранит незавершённый кадр между вызовами;
+- выдаёт полностью декодированные кадры;
+- справляется с фрагментированными кадрами и несколькими кадрами в одном куске;
+- отбрасывает шум до стартового байта;
+- сообщает об ошибках протокола и ресинхронизируется, где возможно;
+- ограничивает рост буфера максимальным размером кадра.
 
-- accepts arbitrary byte chunks;
-- retains partial frames between pushes;
-- emits complete decoded frames;
-- handles fragmented frames;
-- handles multiple frames in one chunk;
-- discards noise before the start byte;
-- reports protocol errors and resynchronizes where possible;
-- protects against unbounded buffer growth with a max frame size.
+Клиент и эмулятор используют этот парсер и не предполагают, что одно чтение из
+сети — это один кадр.
 
-Client and emulator runtime code now use this parser instead of assuming one
-network read equals one complete frame.
+## Обработка ошибок
 
-## Error Handling
+Пакеты `frame` и `command` экспортируют сигнальные ошибки для `errors.Is`, в том
+числе: неверный режим суммы, слишком короткий кадр, неверный стартовый байт и
+его повтор, неверная длина, неверная сумма, неверный стоп-байт, слишком большой
+кадр, пустая нагрузка, неожиданная команда, неверная нагрузка read-time,
+неверная метка времени. Рабочий код логирует ошибки протокола и не паникует.
 
-The frame and command packages expose sentinel errors that work with
-`errors.Is`, including:
+## Известные упрощения
 
-- invalid checksum mode;
-- frame too short;
-- invalid start byte;
-- invalid repeated start byte;
-- invalid length;
-- invalid checksum;
-- invalid end byte;
-- frame too large;
-- empty command payload;
-- unexpected command;
-- invalid read-time payload;
-- invalid timestamp.
+Это учебное ядро протокола, а не сертифицированная промышленная реализация:
 
-Runtime code logs protocol errors without panicking.
+- полноценно моделируются только read-time и read-identity;
+- реальное поведение TTR20/FT1.2 может потребовать других вариантов кадров,
+  адресации, семантики управления, временных правил и сертификации;
+- последовательный транспорт, безопасность и расширенный набор команд — работа
+  на будущее.
 
-## Known Simplifications
-
-This is a simulation/learning protocol core, not a certified industrial
-implementation. The current frame format is FT1.2-like and intentionally narrow:
-
-- only the read-time and read-identity commands are modeled as first-class
-  commands;
-- real TTR20/FT1.2 device behavior may require additional frame variants,
-  address handling, control semantics, timing rules, and certification work;
-- serial transport, security, and expanded command coverage remain future work.
-  gRPC, gateway polling, Docker, CI, and observability are implemented
-  around this protocol core without changing its package boundaries.
-
-The original task document and retained protocol PDF live under `task/` and
-`docs/files/`.
+Исходное задание и PDF протокола лежат в `task/` и `docs/files/`.

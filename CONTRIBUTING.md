@@ -1,21 +1,22 @@
-# Contributing
+# Как участвовать
 
-Thanks for looking at this project. It is structured as a small industrial
-protocol simulation platform, and the thing most worth preserving in a change
-is the separation between the protocol core, the service runtime, the API
-adapters and the deployment tooling.
+[English](CONTRIBUTING.en.md) · **Русский**
 
-## Prerequisites
+Спасибо за интерес к проекту. Он устроен как небольшая платформа моделирования
+промышленного протокола, и главное, что стоит сохранять в любом изменении, —
+разделение между ядром протокола, сервисами, адаптерами API и инструментами
+развёртывания.
 
-- Go, the version declared in `go.mod`.
-- Node 22 for the console (`web/package.json` sets the floor) and pnpm 9, the
-  version CI installs.
-- Docker, for the Compose checks. Everything else works without it.
+## Что нужно
 
-`make` is convenient and never required: the repository's checks are one Go
-program.
+- Go версии из `go.mod`.
+- Node 24 для консоли и pnpm 12 (точная версия закреплена `packageManager` в
+  `web/package.json`; `corepack enable` её подхватит).
+- Docker — для проверок Compose. Остальное работает без него.
 
-## Setup
+`make` удобен, но не обязателен: проверки репозитория — одна Go-программа.
+
+## Подготовка
 
 ```sh
 git clone https://github.com/dimbo1324/ttron-ttr20-time-r.git
@@ -24,78 +25,77 @@ go test ./...
 pnpm --dir web install
 ```
 
-## Before opening a pull request
+## Перед pull request
 
 ```sh
 go run ./tools/checks release
 ```
 
-Formatting, dependency boundaries, documentation links, `go vet`, the tests,
-the build, Compose configuration and a cleanup dry-run. Then the things it
-does not cover:
+Форматирование, границы зависимостей, ссылки в документации, `go vet`, тесты,
+сборка, конфигурация Compose и пробная очистка. Затем то, что эта команда не
+покрывает:
 
 ```sh
 make lint
 go test -race ./...
-pnpm --dir web lint
-pnpm --dir web typecheck
-pnpm --dir web test
+pnpm --dir web check
 ```
 
-CI runs the same commands. If one of them fails here it will fail there.
+`pnpm check` — это проверка типов, линтер Biome, тесты Vitest и
+production-сборка. CI запускает те же команды: что падает здесь, упадёт и там.
 
-## Architecture rules
+## Правила архитектуры
 
-These are enforced by `go run ./tools/checks architecture`, not merely
-requested:
+Они обеспечиваются `go run ./tools/checks architecture`, а не просто
+пожелания:
 
-- `internal/protocol` depends on the standard library and nothing else — not
-  TCP, gRPC, HTTP, config, logging, Docker, or the service packages.
-- `internal/emulator` and `internal/gateway` do not import each other.
-- `internal/api/http` does not import the service packages; it talks to them
-  through the gRPC clients.
-- Nothing active imports `legacy/`.
+- `internal/protocol` зависит только от стандартной библиотеки — не от TCP,
+  gRPC, HTTP, конфигурации, логирования, Docker и сервисов.
+- `internal/emulator` и `internal/gateway` не импортируют друг друга.
+- `internal/api/http` не импортирует пакеты сервисов и общается с ними через
+  gRPC-клиенты.
+- Ничто активное не импортирует `legacy/`.
 
-Beyond that: do not duplicate protocol logic in an adapter, do not edit
-generated gRPC files by hand, and do not change the wire format or the gRPC
-contracts without a deliberate design change and tests to go with it.
+Кроме того: не дублируйте логику протокола в адаптерах, не правьте
+сгенерированные gRPC-файлы вручную и не меняйте формат кадров и контракты gRPC
+без осознанного решения и тестов.
 
 ## Protobuf
 
-Regenerate only when a proto source has intentionally changed:
+Перегенерируйте только при намеренном изменении proto-файлов:
 
 ```sh
 make proto
 ```
 
-If `make` is unavailable, the `protoc` invocation is written out in the
-`Makefile`.
+Если `make` недоступен, команда `protoc` выписана в `Makefile`.
 
-## Documentation
+## Документация
 
-Documentation lives in `docs/` and is checked: `go run ./tools/checks
-doc-links` fails on a local Markdown link that does not resolve, and CI runs
-it.
+Документация двуязычная: русский — основной язык, английская версия лежит
+рядом (`docs/en/`, файлы `*.en.md`). Меняя одну, обновите и другую.
 
-The screenshots in [docs/tour.md](docs/tour.md) are produced by a script
-against a running stack rather than taken by hand. If a change alters the
-console's interface, re-run it — see
+Ссылки проверяются: `go run ./tools/checks doc-links` падает на локальной ссылке
+в Markdown, которая никуда не ведёт, и CI её запускает.
+
+Скриншоты в `docs/media/` создаются скриптом на работающей консоли. Если
+изменение затрагивает интерфейс, перезапустите его — см.
 [tools/docmedia](tools/docmedia/README.md).
 
-## Generated artefacts
+## Сгенерированные артефакты
 
-Do not commit `bin/`, `dist/`, `tmp/`, `runtime/`, logs or local `.exe` files.
-Everything a run produces belongs under `runtime/`, which is gitignored.
+Не коммитьте `bin/`, `dist/`, `tmp/`, `runtime/`, логи и локальные `.exe`. Всё,
+что создаёт запуск, складывается в `runtime/` (игнорируется Git).
 
 ```sh
 go run ./tools/checks clean-runtime --dry-run
 go run ./tools/checks clean-runtime
 ```
 
-## Branches and commits
+## Ветки и коммиты
 
-Focused branches, and commit subjects in the imperative that say what changed
-and why it mattered:
+Сфокусированные ветки и заголовки коммитов в повелительном наклонении, которые
+говорят, что изменилось и почему:
 
 - `fix: answer an upstream timeout with 504 rather than 502`
 - `docs: bring the CI job table in line with the workflow`

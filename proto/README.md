@@ -1,30 +1,30 @@
-# Proto Contracts
+# Контракты protobuf
 
-Step 5 adds protobuf/gRPC contracts under `proto/ft12/v1`.
+[English](README.en.md) · **Русский**
 
-Source files:
+Контракты gRPC лежат в `proto/ft12/v1`:
 
 - `common.proto`
 - `emulator.proto`
 - `gateway.proto`
 
-Generated Go code is committed under:
+Сгенерированный Go-код хранится в репозитории:
 
 ```text
 internal/api/grpc/ft12/v1
 ```
 
-Generate:
+Генерация:
 
-```powershell
+```sh
 make proto
 ```
 
-Required tools:
+Нужные инструменты:
 
-```powershell
+```sh
 go install google.golang.org/protobuf/cmd/protoc-gen-go@latest
 go install google.golang.org/grpc/cmd/protoc-gen-go-grpc@latest
 ```
 
-`protoc` must also be available on `PATH`.
+`protoc` также должен быть в `PATH`.

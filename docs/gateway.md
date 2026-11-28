@@ -1,84 +1,81 @@
-# Gateway Service
+# Шлюз опроса
 
-The gateway is a TCP polling service. It connects to an FT1.2-like
-emulator/device, sends read-time requests, parses responses, tracks status, and
-reconnects with backoff after errors.
+[English](en/gateway.md) · **Русский**
 
-Everything below is visible and editable from the console; [the tour](tour.md)
-shows what it looks like.
+Шлюз — служба опроса по TCP. Он подключается к FT1.2-подобному эмулятору или
+устройству, отправляет запросы read-time, разбирает ответы, ведёт статус и
+переподключается с отсрочкой после ошибок.
 
-![Schedule, retries, clock thresholds and availability policy](media/gateway.png)
+Всё описанное ниже видно и настраивается в карточке «Шлюз» консоли:
 
-## Schedule
+![Карточка шлюза: расписание, повторы, пороги часов и политика состояния](media/gateway.png)
 
-With no flags the gateway reads the device clock **on the fifth second of
-every minute** -- the brief this project answers. That is an *aligned*
-schedule: poll instants are measured from the epoch, so they land on the same
-wall-clock boundary after every restart and reconnect rather than drifting by
-however long each reply took.
+## Расписание
 
-```powershell
+Без флагов шлюз читает часы устройства **на пятой секунде каждой минуты** —
+ровно то, что требует задание. Это *выровненное* расписание: моменты опроса
+отсчитываются от эпохи, поэтому после перезапуска и переподключения они
+попадают на ту же границу настенного времени, а не уплывают на время ответа.
+
+```sh
 go run ./cmd/ft12-emulator -listen 127.0.0.1:9000 -mode sum
 go run ./cmd/ft12-gateway -target 127.0.0.1:9000
 ```
 
-For a fixed rate -- every N seconds from the last poll, phase wherever the
-connection put it -- ask for it by name:
+Для фиксированного темпа — каждые N секунд от предыдущего опроса — режим
+задаётся явно:
 
-```powershell
+```sh
 go run ./cmd/ft12-gateway -target 127.0.0.1:9000 -schedule interval -interval 5s
 ```
 
-An aligned schedule needs its offset to fall inside its interval, so
-`-interval` on its own is refused while the default `+5s` offset is still in
-force. The error names both flags.
+Смещение выровненного расписания должно лежать внутри интервала, поэтому один
+`-interval` без `-schedule interval` отклоняется, пока действует смещение `+5s`
+по умолчанию. Сообщение об ошибке называет оба флага.
 
 CRC16:
 
-```powershell
+```sh
 go run ./cmd/ft12-emulator -listen 127.0.0.1:9000 -mode crc16
 go run ./cmd/ft12-gateway -target 127.0.0.1:9000 -mode crc16
 ```
 
-Useful flags:
+Полезные флаги:
 
-- `-target`: TCP address of the emulator/device;
-- `-schedule`: `aligned` (default) or `interval`;
-- `-interval`: polling interval;
-- `-poll-offset`: offset inside an aligned interval;
-- `-timeout`: request/response timeout;
-- `-connect-timeout`: TCP connect timeout;
-- `-backoff-initial`, `-backoff-max`: reconnect behavior;
-- `-recent`: in-memory recent event buffer size.
+- `-target` — TCP-адрес эмулятора или устройства;
+- `-schedule` — `aligned` (по умолчанию) или `interval`;
+- `-interval` — интервал опроса;
+- `-poll-offset` — смещение внутри выровненного интервала;
+- `-timeout` — таймаут запроса;
+- `-connect-timeout` — таймаут TCP-подключения;
+- `-backoff-initial`, `-backoff-max` — отсрочка переподключения;
+- `-recent` — размер кольцевого буфера последних событий.
 
-## Device Inventory
+## Реестр устройств
 
-Given `-devices <file>`, the gateway polls every enabled device in a JSON
-inventory instead of the single `-target`. Each entry carries its own schedule,
-timeouts, clock thresholds and availability policy, so one gateway can run a
-minute-aligned meter next to a five-second one.
+С `-devices <файл>` шлюз опрашивает все включённые устройства из JSON-реестра
+вместо одного `-target`. У каждой записи своё расписание, таймауты, пороги часов
+и политика доступности, так что один шлюз может вести счётчик с минутным
+выравниванием рядом со счётчиком, опрашиваемым каждые пять секунд.
 
-See `examples/devices.example.json` for the full field list and
-`examples/devices.demo.json` for a three-device set — one of them deliberately
-pointed at a dead port — that gives the console's fleet view something to show.
+Полный список полей — в `examples/devices.example.json`; набор из трёх
+устройств, одно из которых намеренно направлено на мёртвый порт, — в
+`examples/devices.demo.json`.
 
-Without an inventory the gateway still answers the fleet question, reporting a
-fleet of one, so a consumer never has to ask which mode it is in.
+Без реестра шлюз всё равно отвечает на запрос о парке, сообщая парк из одного
+устройства, поэтому потребителю не нужно знать режим работы.
 
-## Control Plane
+## Плоскость управления
 
-The gateway service also exposes a gRPC control API. The HTTP API
-use that control plane for status, recent events, and polling start/stop
-operations. Persistence remains future work.
+Шлюз открывает gRPC API управления. HTTP API использует его для статуса,
+последних событий, запуска и остановки опроса. Хранения данных нет.
 
-Beyond the connection counters, the status it reports carries the measured
-clock (skew, median, drift and the fit of that drift), device health with its
-hysteresis thresholds and latency percentiles, the poll schedule and the retry
-budget. `GetHistory` returns the two rolling windows those aggregates are
-computed from, and `UpdateSettings` changes the schedule, retry budget, clock
-thresholds and availability policy of a gateway that is already polling. See
-[HTTP API](http-api.md) for the JSON shapes.
+Помимо счётчиков соединения, статус содержит измеренные часы (расхождение,
+медиана, дрейф и качество аппроксимации), состояние устройства с порогами
+гистерезиса и перцентилями задержки, расписание и бюджет повторов. `GetHistory`
+возвращает два скользящих окна, из которых считаются эти величины, а
+`UpdateSettings` меняет расписание, повторы, пороги часов и политику доступности
+у уже работающего шлюза. Формы JSON — в [HTTP API](http-api.md).
 
-In inventory mode the control plane is bound to the primary device -- the first
-by id -- so starting, stopping and reconfiguring act on that one device rather
-than on the fleet.
+В режиме реестра плоскость управления привязана к основному устройству (первому
+по id): запуск, остановка и перенастройка действуют на него, а не на весь парк.

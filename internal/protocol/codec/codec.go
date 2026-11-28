@@ -15,8 +15,23 @@ type Codec struct {
 	Location *time.Location
 }
 
+// RequestControl is the control byte of every request this project sends;
+// an answer carries the same byte with ResponseBit set.
+const (
+	RequestControl byte = 0x00
+	ResponseBit    byte = 0x80
+)
+
+const addressMask = 0xFF
+
 func New(mode checksum.Mode, control, address byte) Codec {
 	return Codec{Mode: mode, Control: control, Address: address, Location: time.Local}
+}
+
+// ForAdapter is the request codec for the device at adapter address
+// `adapter`, masked to the single address byte the frame carries.
+func ForAdapter(mode checksum.Mode, adapter int) Codec {
+	return New(mode, RequestControl, byte(adapter&addressMask))
 }
 
 func (c Codec) WithLocation(location *time.Location) Codec {
@@ -49,7 +64,7 @@ func (c Codec) DecodeReadTimeRequest(raw []byte) (frame.Frame, error) {
 }
 
 func (c Codec) EncodeReadTimeResponse(request frame.Frame, t time.Time) ([]byte, error) {
-	return frame.Encode(frame.New(request.Control|0x80, request.Address, command.BuildReadTimeResponse(t.In(c.location()))), c.Mode)
+	return frame.Encode(frame.New(request.Control|ResponseBit, request.Address, command.BuildReadTimeResponse(t.In(c.location()))), c.Mode)
 }
 
 func (c Codec) DecodeReadTimeResponse(raw []byte) (frame.Frame, command.ReadTimeResponse, error) {
@@ -70,7 +85,7 @@ func (c Codec) EncodeACK(request frame.Frame, data []byte) ([]byte, error) {
 		cmd = data[0]
 	}
 	payload := append([]byte{cmd}, []byte("OK")...)
-	return frame.Encode(frame.New(request.Control|0x80, request.Address, payload), c.Mode)
+	return frame.Encode(frame.New(request.Control|ResponseBit, request.Address, payload), c.Mode)
 }
 
 func (c Codec) EncodeReadIdentityRequest() ([]byte, error) {
@@ -89,7 +104,7 @@ func (c Codec) DecodeReadIdentityRequest(raw []byte) (frame.Frame, error) {
 }
 
 func (c Codec) EncodeReadIdentityResponse(request frame.Frame, identity command.Identity) ([]byte, error) {
-	return frame.Encode(frame.New(request.Control|0x80, request.Address, command.BuildReadIdentityResponse(identity)), c.Mode)
+	return frame.Encode(frame.New(request.Control|ResponseBit, request.Address, command.BuildReadIdentityResponse(identity)), c.Mode)
 }
 
 func (c Codec) DecodeReadIdentityResponse(raw []byte) (frame.Frame, command.Identity, error) {

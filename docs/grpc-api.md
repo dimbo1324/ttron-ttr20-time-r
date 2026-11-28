@@ -1,14 +1,15 @@
 # gRPC API
 
-The control plane between services. It carries status and control, never
-device data: the FT1.2-like TCP path between the gateway and the device is
-untouched by it.
+[English](en/grpc-api.md) · **Русский**
 
-Nothing outside the Compose network speaks gRPC. The HTTP API
-([http-api.md](http-api.md)) is the outward surface, and it is a thin mapping
-over this one.
+Плоскость управления между сервисами. По ней идут статус и команды, но никогда —
+данные устройства: FT1.2-подобный TCP-канал между шлюзом и устройством она не
+затрагивает.
 
-## Files
+Снаружи сети Compose по gRPC никто не говорит. Внешняя поверхность — HTTP API
+([http-api.md](http-api.md)), тонкое отображение поверх этого.
+
+## Файлы
 
 ```text
 proto/ft12/v1/common.proto
@@ -16,9 +17,9 @@ proto/ft12/v1/emulator.proto
 proto/ft12/v1/gateway.proto
 ```
 
-Generated Go lands in
-`github.com/dimbo1324/ttron-ttr20-time-r/internal/api/grpc/ft12/v1` and is not
-edited by hand:
+Сгенерированный Go-код лежит в
+`github.com/dimbo1324/ttron-ttr20-time-r/internal/api/grpc/ft12/v1` и вручную
+не правится:
 
 ```sh
 make proto
@@ -26,64 +27,58 @@ make proto
 
 ## EmulatorService
 
-Default listen address `:9100`.
+Адрес по умолчанию `:9100`.
 
-| RPC | Purpose |
+| RPC | Назначение |
 | --- | --- |
-| `GetStatus` | sessions, counters, last request, recent event count |
-| `GetFaultMode` | the fault mode currently in force |
-| `SetFaultMode` | replace it |
-| `GetRecentEvents` | the tail of the event ring |
+| `GetStatus` | сессии, счётчики, последний запрос, число последних событий |
+| `GetFaultMode` | действующий режим неисправностей |
+| `SetFaultMode` | заменить его |
+| `GetRecentEvents` | хвост журнала событий |
 
 ```sh
 go run ./cmd/ft12-emulator -listen 127.0.0.1:9000 -grpc-listen 127.0.0.1:9100
 ```
 
-Turn it off with `-grpc-listen ""`.
+Отключается флагом `-grpc-listen ""`.
 
 ## GatewayService
 
-Default listen address `:9200`.
+Адрес по умолчанию `:9200`.
 
-| RPC | Purpose |
+| RPC | Назначение |
 | --- | --- |
-| `GetStatus` | connection counters, schedule, retry budget, clock, health, identity |
-| `StartPolling` / `StopPolling` | idempotent control over the same polling service |
-| `GetRecentEvents` | the tail of the event ring |
-| `GetLastReadTime` | the most recent successful read |
-| `GetFleet` | every device this gateway polls, plus a summary |
-| `GetHistory` | the two rolling windows the aggregates are computed from |
-| `UpdateSettings` | reconfigure a gateway that is already polling |
+| `GetStatus` | счётчики, расписание, бюджет повторов, часы, состояние, паспорт |
+| `StartPolling` / `StopPolling` | идемпотентное управление опросом |
+| `GetRecentEvents` | хвост журнала событий |
+| `GetLastReadTime` | последнее успешное чтение |
+| `GetFleet` | все опрашиваемые устройства и сводка |
+| `GetHistory` | два скользящих окна, из которых считаются агрегаты |
+| `UpdateSettings` | перенастроить уже работающий шлюз |
 
 ```sh
 go run ./cmd/ft12-gateway -target 127.0.0.1:9000 -grpc-listen 127.0.0.1:9200
 ```
 
-The gateway starts polling by default.
+Шлюз начинает опрос сразу после запуска.
 
-Three of these are worth a sentence each.
+**`GetFleet`** отвечает одной и той же формой с реестром устройств и без него:
+без реестра это парк из одного устройства.
 
-**`GetFleet`** answers the same shape whether or not the gateway was given a
-device inventory: without one it reports a fleet of one, so a consumer never
-has to ask which mode it is in.
+**`GetHistory`** отделён от `GetStatus` намеренно: окна растут вместе с
+настройками, и тот, кому нужны только текущие числа, не должен платить за них на
+каждом опросе.
 
-**`GetHistory`** is separate from `GetStatus` on purpose. The windows grow
-with configuration, and a caller that only wants the current numbers should
-not pay for them on every poll.
+**`UpdateSettings`** принимает конфигурацию целиком, а не заплатку: частичное
+обновление требует маски полей, чтобы отличить «не трогать» от «поставить
+ноль», и для плоскости управления с одним оператором это не окупается. Всё
+проверяется до применения, поэтому отказ оставляет шлюз как был. Форма JSON,
+правила и то, что намеренно не настраивается, — в [HTTP API](http-api.md).
 
-**`UpdateSettings`** takes the whole configuration rather than a patch. A
-partial update needs a field mask to tell "leave this alone" apart from "set
-this to zero", and on a control plane with one operator that machinery is not
-repaid. It validates everything before applying anything, so a refusal leaves
-the gateway exactly as it was; the JSON shape, the rules and what is
-deliberately not settable are in [HTTP API](http-api.md).
+В режиме реестра плоскость управления привязана к основному устройству (первому
+по id).
 
-In inventory mode the control plane binds to the primary device — the first by
-id — so start, stop and settings act on that one device rather than on the
-fleet.
+## Чего нет
 
-## Not yet
-
-TLS and authentication, persistence, and OpenTelemetry tracing are all absent,
-deliberately, at this milestone. Do not expose these ports to an untrusted
-network.
+TLS, аутентификации, хранения данных и трассировки OpenTelemetry нет —
+намеренно. Не открывайте эти порты в недоверенную сеть.

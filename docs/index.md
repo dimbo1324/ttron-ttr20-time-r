@@ -1,42 +1,43 @@
-# Documentation Index
+# Документация
 
-## Start here
+[English](en/index.md) · **Русский**
 
-- [A tour of the console](tour.md) — what the project looks like, in pictures
-- [Architecture](architecture.md) — the services and the boundaries between them
-- [Roadmap](roadmap.md) — the brief, what was delivered, what was left undone
-  on purpose
+Документация двуязычная: русский — основной язык, английская версия лежит в
+[docs/en/](en/index.md) и повторяет русскую.
 
-## The protocol and the services
+## С чего начать
 
-- [Protocol](protocol.md) — frame format, checksums, commands, the time-zone trap
-- [Emulator](emulator.md) — the device and its fault modes
-- [Gateway](gateway.md) — schedules, retries, clock, health, inventories
-- [gRPC API](grpc-api.md) — the internal control plane
-- [HTTP API](http-api.md) — endpoints, status shapes, settings, exports
-- [Web console](console.md) — the two data sources and what each can change
+- [Архитектура](architecture.md) — сервисы и границы между ними
+- [Дорожная карта](roadmap.md) — задание, что сделано и что сознательно не
+  сделано
 
-## Building and running
+## Протокол и сервисы
 
-- [Development](development.md) — commands, checks, coverage, logs
-- [Testing](testing.md) — what is covered and how to run it
-- [Docker](docker.md) — the Compose stack, the console's proxy, the images
-- [CI](ci.md) — what runs on every push and on every tag
-- [Observability](observability.md) — health, readiness, metrics
-- [Troubleshooting](troubleshooting.md) — the failures that actually happen
-- [Release](release.md) — cutting a version
-- [Security notes](security-notes.md) — what is and is not hardened
-- [Repository checklist](repository-checklist.md) — before a demo or a release
+- [Протокол](protocol.md) — формат кадра, контрольные суммы, команды, ловушка
+  часового пояса
+- [Эмулятор](emulator.md) — устройство и его неисправности
+- [Шлюз](gateway.md) — расписания, повторы, часы, состояние, реестр устройств
+- [gRPC API](grpc-api.md) — внутренняя плоскость управления
+- [HTTP API](http-api.md) — эндпоинты, формы статуса, настройки, экспорт
+- [Веб-консоль](console.md) — колода карточек, два источника данных, темы
 
-## Reference
+## Сборка и запуск
 
-- [Examples](examples.md) — frames on the wire, and calls against the API
-- [Dependency rules](architecture/dependency-rules.md) — the boundaries the
-  architecture check enforces
-- [ADR 0005: Architecture hardening before Web UI](architecture/decisions/0005-architecture-hardening-before-web-ui.md)
-- [Legacy implementations](legacy.md) — kept for comparison, not for building
-- [Documentation media](../tools/docmedia/README.md) — how the screenshots are
-  produced
+- [Разработка](development.md) — команды, проверки, покрытие, логи
+- [Тестирование](testing.md) — что покрыто и как запускать
+- [Docker](docker.md) — стек Compose, прокси консоли, образы
+- [CI](ci.md) — что запускается при push и по тегу
+- [Наблюдаемость](observability.md) — health, готовность, метрики
+- [Устранение неполадок](troubleshooting.md) — сбои, которые реально случаются
+- [Выпуск версии](release.md) — как выпустить релиз
+- [Безопасность](security-notes.md) — что защищено и что нет
 
-The original protocol PDF and the assignment materials are preserved under
-`docs/files/` and `task/`.
+## Справочник
+
+- [Примеры](examples.md) — кадры на линии и вызовы API
+- [Правила зависимостей](architecture/dependency-rules.md) — границы, которые
+  обеспечивает проверка архитектуры
+- [Старые реализации](legacy.md) — для сравнения, не для сборки
+- [Скриншоты](../tools/docmedia/README.md) — как они создаются
+
+Исходный PDF протокола и материалы задания хранятся в `docs/files/` и `task/`.

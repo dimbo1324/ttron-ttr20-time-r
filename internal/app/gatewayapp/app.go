@@ -2,13 +2,7 @@ package gatewayapp
 
 import (
 	"context"
-	"errors"
-	"flag"
-	"fmt"
 	"log"
-	"os"
-	"os/signal"
-	"syscall"
 
 	ft12v1 "github.com/dimbo1324/ttron-ttr20-time-r/internal/api/grpc/ft12/v1"
 	gatewaygrpc "github.com/dimbo1324/ttron-ttr20-time-r/internal/api/grpc/gateway"
@@ -24,11 +18,7 @@ import (
 func Run(args []string) int {
 	cfg, err := config.LoadGateway(args)
 	if err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			return 0
-		}
-		fmt.Fprintf(os.Stderr, "gateway config failed: %v\n", err)
-		return 1
+		return lifecycle.ConfigExitCode("gateway", err)
 	}
 
 	logger := platformlogging.New(cfg.LogFile)
@@ -36,7 +26,7 @@ func Run(args []string) int {
 		cfg.Target, cfg.CRCMode, cfg.ScheduleMode, cfg.PollInterval, cfg.PollOffset,
 		cfg.RequestTimeout, cfg.RetryAttempts, cfg.GRPCListen, cfg.DevicesFile)
 
-	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	ctx, cancel := lifecycle.SignalContext()
 	defer cancel()
 
 	group := lifecycle.NewGroup(logger)

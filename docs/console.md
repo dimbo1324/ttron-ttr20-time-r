@@ -1,50 +1,84 @@
-# Web Console
+# Веб-консоль
 
-The console under `web/` is a Next.js app that shows what the protocol is
-doing: frame-by-frame decoding, clock skew and drift, device availability, and
-the polling schedule. Its interface is Russian by default with English as a
-second locale (`/ru`, `/en`).
+[English](en/console.md) · **Русский**
 
-It reads from one of two sources, chosen by the switch in the header.
-[The tour](tour.md) shows every page of it; this document is about running it.
+Одностраничная консоль оператора в `web/` на Vite, React 19, TypeScript,
+Tailwind CSS 4 и Zustand. Она показывает весь обмен между шлюзом и устройством
+кадр за кадром и умеет работать как с моделью стека прямо в браузере, так и с
+настоящим Go-стеком.
 
-## Bench
+![Карточка «Обзор», тема «Полночь»](media/overview.png)
 
-The default. A working model of the device, the line and the gateway, running
-entirely in the browser — the same FT1.2 encoding, the same checksum
-algorithms, the same skew and hysteresis rules as the Go services. Nothing
-needs to be installed or running.
-
-This is the teaching mode: every fault can be switched on and its effect
-watched on the timeline, and a frame copied out of the log decodes identically
-in the analyzer.
-
-![The dashboard on the bench source](media/overview.png)
+## Запуск
 
 ```sh
 pnpm --dir web install
 pnpm --dir web dev
 ```
 
-Then open `http://localhost:3000/en`.
+Затем откройте `http://localhost:3000`. Нужны Node 24 и pnpm 12; точная версия
+pnpm закреплена полем `packageManager` в `web/package.json`.
 
-## Everything at once, in Docker
+Или всё сразу в Docker — см. [Docker](docker.md):
 
 ```sh
 docker compose up --build
 ```
 
-Brings up the emulator, the gateway, the API and the console together, with the
-console on `http://localhost:3000/ru` (or `/en`) already pointed at the API.
-See [Docker](docker.md) for the development overlay and how the proxy is
-wired.
+## Колода карточек
 
-## Live stack
+Консоль — горизонтальная колода из шести карточек. Открыта одна; остальные
+стоят рядом узкими «корешками», а полоса внизу показывает, где вы находитесь.
 
-The same console, reading a running Go stack over the HTTP API. Every number on
-screen then comes from the real gateway and the real device.
+| № | Карточка | Для чего |
+| --- | --- | --- |
+| 01 | Обзор | расхождение и дрейф часов, доступность, расписание, счётчики, паспорт, парк |
+| 02 | Монитор | журнал кадров с фильтром, разбор любой строки, диаграмма обмена |
+| 03 | Шлюз | старт/стоп, расписание, таймауты и повторы, пороги часов, политика состояния |
+| 04 | Эмулятор | сценарии неисправностей в один клик, неисправности линии, часы, паспорт |
+| 05 | Анализатор | побайтовый разбор и сборка кадра, разбор сырого потока |
+| 06 | Справка | протокол с нуля и калькулятор контрольных сумм |
 
-Start three processes, each in its own terminal:
+Навигация:
+
+| Ввод | Действие |
+| --- | --- |
+| `←` / `→` | предыдущая / следующая карточка (по кругу) |
+| `1`–`6` | перейти к карточке |
+| `Home` / `End` | первая / последняя карточка |
+| `G` | открыть или закрыть сетку всех карточек; `Esc` закрывает |
+| горизонтальное колесо, свайп тачпада или пальцем | предыдущая / следующая |
+| корешок, сегмент полосы или плитка сетки | открыть эту карточку |
+
+Пока вы печатаете в поле, клавиши не переключают карточки. Открытая карточка
+отражается в хэше URL (`#monitor`), так что ссылка открывает ту же карточку.
+
+## Темы и язык
+
+Две монохромные темы — **«Полночь»** (почти чёрный и тёмно-синий) и
+**«Бумага»** (белый и серый с тёмно-синим текстом) — переключаются в шапке.
+Цвета состояний оставлены приглушёнными оттенками, чтобы палитра оставалась
+монохромной.
+
+Интерфейс на русском и английском (переключатель RU/EN в шапке). По умолчанию —
+русский; английский выбирается, если браузер предпочитает английский. Тема,
+язык, источник данных и открытая карточка запоминаются в `localStorage`.
+
+![Карточка «Обзор», тема «Бумага»](media/overview-paper.png)
+
+## Источники данных
+
+Переключатель в шапке определяет, откуда берутся числа. Оба источника
+приводятся к одной форме `Telemetry` (`web/src/telemetry/types.ts`), поэтому
+карточки не знают, что именно рисуют.
+
+**Стенд** — работающая модель устройства, линии и шлюза прямо в браузере
+(`web/src/domain/bench`). Бэкенд не нужен. Кадры строятся тем же кодером FT1.2,
+которым анализатор их разбирает, неисправности ведут себя как на линии, правила
+расписания, повторов, часов и состояния повторяют Go-пакеты.
+
+**Живой** — работающий Go-стек через HTTP API, обновление раз в секунду.
+Запустите три сервиса (или Compose):
 
 ```sh
 go run ./cmd/ft12-emulator -grpc-listen 127.0.0.1:9100
@@ -52,89 +86,74 @@ go run ./cmd/ft12-gateway -grpc-listen 127.0.0.1:9200 -devices examples/devices.
 go run ./cmd/ft12-api -http-listen 127.0.0.1:8080 -emulator-grpc 127.0.0.1:9100 -gateway-grpc 127.0.0.1:9200
 ```
 
-Then switch the header control to **Live stack**. The choice is remembered in
-the browser.
+С демонстрационным реестром на обзоре появляется таблица парка: два устройства
+отвечают, третье направлено на закрытый порт и уходит в деградацию, а затем
+«не в сети».
 
-`examples/devices.demo.json` runs three devices, one of them pointed at a port
-with nothing listening, so the fleet table has something to show: two devices
-answering and one going degraded and then offline.
+### Как запросы попадают в API
 
-The gateway can also run without an inventory, against a single `-target`. The
-console renders the same view either way — a gateway without an inventory
-reports a fleet of one.
+Браузер обращается только к origin консоли. `/upstream/*` пересылается в
+ft12-api — dev-сервером Vite при разработке (`FT12_API_URL`, по умолчанию
+`http://127.0.0.1:8080`) и nginx в контейнере. CORS не нужен, API не нужно
+открывать наружу.
 
-![One gateway, three devices, one of them offline](media/live-fleet.png)
+Каждый ответ проверяется Zod на границе (`web/src/api/schema.ts`): недостающие
+у старого шлюза поля получают ноль, структурно неверная форма даёт явную ошибку.
+Пустой 5xx от прокси означает «API недоступен»; ошибка в собственном конверте API
+означает, что API ответил отказом.
 
-### How the requests get there
+### Что меняет живой источник
 
-The browser only ever talks to the console's own origin. `/upstream/*` is
-forwarded to the API, whose address comes from `FT12_API_URL` (default
-`http://127.0.0.1:8080`). That keeps the API off the public network in a
-deployment, removes CORS from the picture, and means the page never needs to
-know where the API lives.
+Запуск и остановка опроса; режим неисправностей эмулятора (задержка, порча
+суммы, фрагментация, молчание, обрыв после запроса); расписание шлюза, таймаут,
+бюджет повторов, пороги часов и политика состояния. Изменения применяются к
+работающим процессам сразу. Шлюз проверяет конфигурацию целиком, поэтому
+отклонённое значение ничего не меняет, а причина показывается на карточке шлюза.
 
-The forwarding is a route handler (`web/src/app/upstream`) rather than a
-`rewrites()` entry in `next.config.ts`, and the difference is not cosmetic.
-Next resolves a rewrite destination at **build** time and writes it into
-`routes-manifest.json`: an image built with the default would point at
-`http://127.0.0.1:8080` forever, which inside a container is the container
-itself. `FT12_API_URL` would be read during `docker build` and ignored at
-`docker run`. The handler reads it per request, so one image runs anywhere.
+Ползунки неисправностей оптимистичны и с задержкой отправки — перетаскивание
+отправляет один запрос — и откатываются, если эмулятор отказал. Настройки шлюза
+не показываются применёнными до подтверждения.
 
-### What the live source can and cannot change
+В режиме реестра управление привязано к основному устройству (первому по id);
+карточка шлюза его называет. Смещение и дрейф часов есть только на стенде: Go-
+эмулятор отвечает временем своего хоста.
 
-![Reconfiguring a gateway that is already polling](media/live-gateway.png)
+Если API не отвечает, каждая карточка говорит об этом и подсказывает, как
+запустить стек, вместо нулей, похожих на исправный простаивающий шлюз.
 
-It can start and stop polling; set the emulator's fault mode — delay, corrupt
-checksum, fragmentation, silence, and dropping the connection; and reconfigure
-the gateway itself: schedule mode, interval, offset, request timeout, retry
-budget, clock thresholds and availability policy. All of it lands on the
-running processes, which is what makes this a bench rather than a viewer.
+## Устройство кода
 
-A settings change applies immediately, without waiting for a reconnect: a
-gateway parked on a one-minute wait re-plans as soon as it is told to poll
-every second. The gateway validates the whole configuration before applying any
-of it, so a value it refuses leaves everything exactly as it was, and the
-console says why beside the controls.
+| Путь | Содержимое |
+| --- | --- |
+| `src/domain/ft12` | кодек кадров, контрольные суммы, команды, разбор hex |
+| `src/domain/monitoring` | расписание, расхождение и дрейф часов, автомат состояния |
+| `src/domain/bench` | чистый движок стенда: один цикл опроса с повторами и неисправностями |
+| `src/api` | HTTP-клиент и его Zod-схемы |
+| `src/telemetry` | проекции стенда и живого источника, отображение управления, хуки React |
+| `src/store` | сторы Zustand: стенд, опросчик API, настройки |
+| `src/shell` | колода, полоса, сетка, шапка и их правила навигации |
+| `src/features` | по папке на карточку |
+| `src/shared` | UI-примитивы, SVG-графики, форматирование, работа с хранилищем |
+| `src/i18n` | словари: английский (канонический, задаёт тип) и русский |
 
-In inventory mode the control plane is bound to the primary device — the first
-by id — so starting, stopping and reconfiguring act on that one device and not
-on the fleet. The settings panel names the device it is controlling.
+Всё, где есть логика, — кодек, движок, проекции, правила навигации — это чистые
+функции, которые тестируются без рендеринга.
 
-Two things stay out of reach on purpose. The target address, checksum mode and
-adapter address are identity rather than settings: change one mid-flight and
-the frames on the wire stop matching the device. And the clock and health
-window sizes are absent because resizing a ring buffer discards the history an
-operator was reading.
-
-The device clock offset and drift are bench-only. The Go emulator answers with
-its host's real clock and has no offset to inject, so those two sliders are
-disabled on the live source and say why.
-
-### When the API is not running
-
-The console says so, names the processes that are missing, and shows the
-commands to start them. It does not fall back to rendering zeros — a page full
-of zeros is indistinguishable from a healthy, idle gateway, which is the one
-mistake a monitoring view must not make.
-
-![The live source with nothing answering](media/unreachable.png)
-
-## Checks
+## Проверки
 
 ```sh
-pnpm --dir web test        # Jest, jsdom and node environments
-pnpm --dir web typecheck   # tsc --noEmit, strict
-pnpm --dir web lint        # ESLint, flat config
-pnpm --dir web build       # the production build the image ships
+pnpm --dir web typecheck   # tsc -b, strict
+pnpm --dir web lint        # Biome
+pnpm --dir web test        # Vitest + Testing Library (jsdom)
+pnpm --dir web test:cov    # с порогами покрытия
+pnpm --dir web build       # production-сборка, которую отдаёт образ
+pnpm --dir web check       # всё перечисленное, кроме покрытия
 ```
 
-All four run in CI on every push. `pnpm --dir web test:cov` writes coverage to
-`runtime/reports/web-coverage/`; see [Development](development.md).
+Покрытие пишется в `runtime/reports/web-coverage/` и должно быть не ниже 80 %
+строк, инструкций и функций и 75 % ветвлений.
 
-## Screenshots
+## Скриншоты
 
-The images on this page are produced by a script against a running stack, not
-taken by hand — see [tools/docmedia](../tools/docmedia/README.md). Re-running
-it after an interface change is a two-minute job, which is the only way
-screenshots in a repository stay true.
+Изображения на этой странице делает скрипт, а не человек — см.
+[tools/docmedia](../tools/docmedia/README.md).

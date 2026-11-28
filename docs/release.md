@@ -1,102 +1,75 @@
-# Release
+# Выпуск версии
 
-This project is currently prepared for an initial portfolio/MVP release. The
-recommended first public version tag is `v0.1.0`.
+[English](en/release.md) · **Русский**
 
-## Versioning
+## Версионирование
 
-Use semantic versioning for public tags:
+Публичные теги следуют семантическому версионированию:
 
-- `v0.1.0`: initial portfolio release.
-- Patch versions: documentation, CI, bug fixes that do not change protocol/API contracts.
-- Minor versions: new optional features or non-breaking API additions.
-- Major versions: breaking protocol, API, or deployment changes.
+- патч — документация, CI и исправления без изменения контрактов протокола и API;
+- минорная версия — новые необязательные возможности и совместимые расширения API;
+- мажорная версия — несовместимые изменения протокола, API или развёртывания.
 
-Go binaries expose build metadata through `/health` for the API. Docker builds
-can pass `VERSION`, `COMMIT`, and `BUILD_DATE` build args.
+API сообщает данные сборки в `/health`. Сборки Docker принимают аргументы
+`VERSION`, `COMMIT` и `BUILD_DATE`.
 
-## Cutting A Release
+## Как выпустить версию
 
-Push a tag and the pipeline does the rest:
+Достаточно отправить тег — остальное делает конвейер:
 
 ```sh
 git tag v0.2.0
 git push origin v0.2.0
 ```
 
-`.github/workflows/release.yml` re-runs the full gate first -- a tag is a
-promise, and CI running afterwards is a promise made before it was checked --
-then builds binaries for linux/amd64, linux/arm64, windows/amd64 and
-darwin/arm64 with checksums, publishes multi-architecture images to GHCR with
-an SBOM and a provenance attestation, scans them, and creates the GitHub
-release from this version's section of `CHANGELOG.md`.
+`.github/workflows/release.yml` сначала заново прогоняет полный гейт, затем
+собирает бинарники для linux/amd64, linux/arm64, windows/amd64 и darwin/arm64 с
+контрольными суммами, публикует мультиархитектурные образы в GHCR с SBOM и
+аттестацией происхождения, сканирует их и создаёт релиз GitHub из раздела этой
+версии в `CHANGELOG.md` (основной, русский; `CHANGELOG.en.md` его повторяет).
 
-To rehearse the whole thing without spending a version number, run the
-workflow by hand from the Actions tab with **Publish** left off: it builds and
-scans everything and pushes nothing.
+Отрепетировать всё без траты номера версии можно, запустив workflow вручную на
+вкладке Actions с выключенным **Publish**: всё собирается и сканируется, ничего
+не публикуется.
 
-## Local Release Check
+## Локальная проверка
 
 ```sh
 go run ./tools/checks release
+pnpm --dir web check
 ```
 
-It runs formatting, architecture boundaries, documentation links, `go vet`, the
-test suite, the build, Compose configuration and a cleanup dry-run, in that
-order -- cheapest first, so a missing `gofmt` is a five-second answer rather
-than one that arrives after a Compose build. Compose stages are skipped with a
-note when Docker is not installed. Image builds and smoke tests are still worth
-running before tagging.
+Первая команда — форматирование, границы архитектуры, ссылки в документации,
+`go vet`, тесты, сборка, конфигурация Compose и пробная очистка, от дешёвых
+шагов к дорогим. Шаги Compose пропускаются, если Docker не установлен.
 
-## Manual Docker Smoke
+## Ручной смоук в Docker
 
-```powershell
-docker compose config
-docker compose build
-docker compose up -d
+```sh
+docker compose up -d --build --wait
 curl http://127.0.0.1:8080/health
 curl http://127.0.0.1:8080/api/v1/ready
 curl http://127.0.0.1:8080/api/v1/overview
-curl http://127.0.0.1:8080/api/v1/events
-curl http://127.0.0.1:8080/api/v1/export/events.json
-curl http://127.0.0.1:8080/api/v1/export/events.csv
-curl http://127.0.0.1:8080/api/v1/export/overview.json
 curl http://127.0.0.1:8080/metrics
+curl http://127.0.0.1:3000/healthz
+curl http://127.0.0.1:3000/upstream/api/v1/health
 docker compose down -v
 ```
 
-Optional Prometheus config:
+## Порядок выпуска
 
-```powershell
-docker compose --profile observability config
+1. `main` зелёный в GitHub Actions.
+2. Локальная проверка пройдена.
+3. Смоук в Docker пройден, если Docker доступен.
+4. Просмотрен [CHANGELOG.md](../CHANGELOG.md), раздел версии заполнен.
+5. Создан и отправлен тег:
+
+```sh
+git tag -a v0.2.0 -m "v0.2.0"
+git push origin v0.2.0
 ```
 
-## GitHub Release Flow
+6. Быстрый старт через Docker проверен на свежем клоне.
 
-1. Ensure `main` is green in GitHub Actions.
-2. Run the local release check.
-3. Run Docker Compose smoke if Docker is available.
-4. Review [CHANGELOG.md](../CHANGELOG.md).
-5. Choose the version, for example `v0.1.0`.
-6. Tag:
-
-```powershell
-git tag -a v0.1.0 -m "v0.1.0"
-git push origin v0.1.0
-```
-
-7. Create a GitHub release from the tag.
-8. Include release notes from [CHANGELOG.md](../CHANGELOG.md).
-9. Verify the Docker quick start from a fresh clone.
-
-Binaries, images and the release notes are produced by the workflow; steps 1
-to 8 are the judgement it cannot make.
-
-## Release Notes Checklist
-
-- Scope summary.
-- Supported commands/services.
-- Docker Compose quick start.
-- Known limitations.
-- Security notes: no auth/TLS/persistence yet.
-- Links to docs and examples.
+Бинарники, образы и заметки к релизу создаёт workflow; шаги выше — то, что он
+решить не может.

@@ -1,153 +1,134 @@
 # Docker
 
-The whole stack -- the device emulator, the polling gateway, the HTTP API and
-the web console -- builds and runs from this repository with one command. It is
-meant for development and smoke testing, not for exposure to the internet.
+[English](en/docker.md) · **Русский**
 
-## Quick Start
+Весь стек — эмулятор устройства, шлюз опроса, HTTP API и веб-консоль —
+собирается и запускается одной командой. Он предназначен для разработки и
+смоук-тестов, а не для публикации в интернет.
+
+## Быстрый старт
 
 ```sh
 docker compose up --build
 ```
 
-Open:
+Откройте:
 
-- Console: `http://localhost:3000/en` (or `/ru`) — [what you will see](tour.md)
-- API health: `http://localhost:8080/health`
-- API readiness: `http://localhost:8080/api/v1/ready`
+- консоль: `http://localhost:3000` — см. [Веб-консоль](console.md);
+- health API: `http://localhost:8080/health`;
+- готовность API: `http://localhost:8080/api/v1/ready`.
 
-Stop and remove runtime volumes:
+Остановить и удалить тома:
 
 ```sh
 docker compose down -v
 ```
 
-## Services
+## Сервисы
 
-| Service | Image source | Internal ports | Host ports |
+| Сервис | Образ | Внутренние порты | Порты хоста |
 | --- | --- | --- | --- |
 | `ft12-emulator` | `deploy/docker/go-service.Dockerfile` | `9000`, `9100` | `9000`, `9100` |
 | `ft12-gateway` | `deploy/docker/go-service.Dockerfile` | `9200` | `9200` |
 | `ft12-api` | `deploy/docker/go-service.Dockerfile` | `8080` | `8080` |
 | `ft12-console` | `deploy/docker/console.Dockerfile` | `3000` | `3000` |
-| `prometheus` | `prom/prometheus:v3.0.1` | `9090` | `9090` |
+| `prometheus` | `prom/prometheus` | `9090` | `9090` |
 
-Prometheus is optional and runs only with the `observability` profile.
-
-## Compose Flow
+Prometheus необязателен и запускается только с профилем `observability`.
 
 ```text
 ft12-emulator:9000  <- ft12-gateway
 ft12-emulator:9100  <- ft12-api
 ft12-gateway:9200   <- ft12-api
-ft12-api:8080       <- ft12-console, HTTP clients
-ft12-console:3000   <- browsers
+ft12-api:8080       <- ft12-console (прокси nginx), HTTP-клиенты
+ft12-console:3000   <- браузеры
 ```
 
-## The Console And Its Proxy
+## Образ консоли
 
-The browser only ever talks to the console's own origin. The console forwards
-`/upstream/*` to the API, which keeps the API off the public network, removes
-CORS from the picture, and means the page never needs to know where the API is.
+Консоль собирается Node 24 и pnpm 12 в статические файлы, которые отдаёт
+непривилегированный nginx (`nginxinc/nginx-unprivileged`, alpine). Тот же nginx
+пересылает `/upstream/*` в API, так что браузер видит один origin и CORS не
+нужен.
 
-That forwarding is a route handler (`web/src/app/upstream`), not a
-`rewrites()` entry, and the difference matters here specifically. Next resolves
-a rewrite destination at **build** time and writes it into
-`routes-manifest.json`, so an image built with the default would point at
-`http://127.0.0.1:8080` forever -- inside a container, itself. `FT12_API_URL`
-would be read during `docker build` and ignored at `docker run`, which is the
-opposite of what an image is for. The handler reads it per request, so one
-image runs anywhere.
+Адрес API задаётся при запуске, а не при сборке: конфигурация nginx — шаблон
+(`deploy/docker/console.nginx.conf.template`), который точка входа образа
+заполняет из `FT12_API_URL` (по умолчанию `http://ft12-api:8080`). Один образ
+работает с любым API.
 
-## Logs
+nginx также отдаёт защитные заголовки
+(`deploy/docker/console.security-headers.conf`): Content-Security-Policy только
+для своего origin, `X-Frame-Options: DENY`, `nosniff`, `no-referrer`.
+Хэшированные ресурсы кэшируются на год, `index.html` не кэшируется. Шрифты
+выпускаются отдельными файлами, а не встраиваются data-URI, иначе их
+заблокировала бы CSP.
 
-Every service is started with `-log ""`, which sends its log to stdout where
-`docker logs` can see it.
-
-This is stated rather than left to the default on purpose. The default is
-`runtime/logs/<service>.log`, and inside a container that is `/app/runtime/logs`
-with the process running as `nonroot` against a `/app` owned by root:
-
-```text
-cannot create log directory for runtime/logs/ft12-gateway.log:
-mkdir runtime/logs: permission denied - logging to stdout
-```
-
-The fallback lands in the right place, but every container used to start with
-an error about a directory nobody wanted.
-
-## Development
+## Оверлей для разработки
 
 ```sh
-docker compose -f docker-compose.yml -f docker-compose.dev.yml up
+docker compose -f docker-compose.yml -f docker-compose.dev.yml up --build
 ```
 
-The overlay swaps the console for `next dev` against a bind-mounted source
-tree, so an edit is on screen in a second rather than after an image rebuild,
-and drops the gateway to a one-second interval because a bench nobody watches
-for a minute teaches nothing. Everything else keeps its production wiring.
+Оверлей заменяет консоль на dev-сервер Vite с примонтированным `web/src`, так
+что правка видна через секунду, без пересборки образа. Остальное работает как в
+production. Это отдельный файл, а не `docker-compose.override.yml`, который
+Compose подхватил бы молча.
 
-It is a named file rather than `docker-compose.override.yml`, which Compose
-would pick up automatically: a stack that quietly runs in development mode
-because a file happens to be on disk is how a demo ends up served by a dev
-server that nobody noticed.
+## Логи
 
-## Healthchecks
+Каждый Go-сервис запускается с `-log ""` и пишет в stdout, где его видит
+`docker logs`. Путь по умолчанию, `runtime/logs/<service>.log`, внутри
+контейнера недоступен для записи: процесс работает как `nonroot`.
 
-Every image carries `/app/ft12-healthcheck` -- including the console, whose
-runtime image is distroless and has neither a shell nor curl. One answer to
-"is this service up" across the stack beats four.
+## Проверки работоспособности
 
-- Emulator: TCP connect to `127.0.0.1:9100`.
-- Gateway: TCP connect to `127.0.0.1:9200`.
-- API: HTTP GET `http://127.0.0.1:8080/api/v1/ready`.
-- Console: HTTP GET `http://127.0.0.1:3000/ru`.
+| Сервис | Проверка |
+| --- | --- |
+| Эмулятор | `/app/ft12-healthcheck -tcp 127.0.0.1:9100` |
+| Шлюз | `/app/ft12-healthcheck -tcp 127.0.0.1:9200` |
+| API | `/app/ft12-healthcheck -url http://127.0.0.1:8080/api/v1/ready` |
+| Консоль | `wget --spider http://127.0.0.1:3000/healthz` |
 
-## Build Contexts
+Go-образы — distroless, без shell и curl, поэтому несут
+`cmd/ft12-healthcheck`. Образ консоли основан на alpine и имеет busybox `wget`.
 
-Each Dockerfile has its own ignore file next to it --
-`go-service.Dockerfile.dockerignore`, `console.Dockerfile.dockerignore` --
-which BuildKit prefers over the repository-wide `.dockerignore`. A Go service
-copies `cmd/`, `internal/` and `proto/`; sending it the console's source as
-well was the larger half of the context for no reason.
+## Контексты сборки и защита
 
-## Hardening
+У каждого Dockerfile свой ignore-файл (`<имя>.Dockerfile.dockerignore`), который
+BuildKit предпочитает общему `.dockerignore`. Каждый из них — «белый список»:
+Go-образ получает только `go.mod`, `go.sum`, `cmd/`, `internal/` и `proto/`,
+образ консоли — только `web/` и два файла nginx.
 
-- Multi-stage builds throughout; the runtime images carry no toolchain.
-- Both runtimes are distroless Debian and run as `nonroot:nonroot`.
-- A Go image contains the service binary and the health check, nothing else.
-- The console image carries the traced standalone output rather than the whole
-  dependency tree, which is the difference between roughly 300 MB and the
-  gigabyte a naive `node_modules` copy would cost.
-- No secrets, `.env`, logs or binaries are included
-  in the Docker build context.
+- Базовые образы закреплены по digest; тег указан в комментарии.
+- Многоэтапные сборки; ни один итоговый образ не содержит компилятора.
+- Go-сервисы — статические бинарники (`CGO_ENABLED=0`) на
+  `distroless/static-debian12:nonroot`.
+- nginx работает без привилегий на порту 3000.
+- Секреты, `.env`, логи и бинарники в контекст сборки не попадают.
 
-## Commands
+## Команды
 
-```powershell
+```sh
 docker compose config
 docker compose build
-docker compose up -d
+docker compose up -d --wait
 docker compose ps
 docker compose logs -f
 docker compose down -v
 ```
 
-Smoke:
+Смоук:
 
-```powershell
+```sh
 curl http://127.0.0.1:8080/health
 curl http://127.0.0.1:8080/api/v1/ready
 curl http://127.0.0.1:8080/api/v1/overview
-curl http://127.0.0.1:8080/api/v1/events
-curl http://127.0.0.1:8080/api/v1/export/events.json
-curl http://127.0.0.1:8080/api/v1/export/events.csv
-curl http://127.0.0.1:8080/api/v1/export/overview.json
 curl http://127.0.0.1:8080/metrics
+curl http://127.0.0.1:3000/healthz
+curl http://127.0.0.1:3000/upstream/api/v1/health
 ```
 
-## Limitations
+## Ограничения
 
-There is no authentication, TLS, persistence, secret management, Kubernetes, or
-cloud deployment in this milestone. Do not expose this Compose stack to
-untrusted networks.
+Нет аутентификации, TLS, хранения данных, управления секретами, Kubernetes и
+облачного развёртывания. Не открывайте этот стек в недоверенную сеть.
