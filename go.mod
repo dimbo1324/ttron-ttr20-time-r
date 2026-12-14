@@ -3,7 +3,7 @@ module github.com/dimbo1324/ttron-ttr20-time-r
 go 1.27.4
 
 require (
-	google.golang.org/grpc v1.85.0
+	google.golang.org/grpc v1.85.1
 	google.golang.org/protobuf v1.36.12
 )
 
