@@ -8,7 +8,7 @@
 
 # ---------------------------------------------------------------- build
 # node:26-bookworm-slim
-FROM node@sha256:0042e17d232a87a2cd485be1da7900fca4d10a4ad11b29e9285da1d2e54798c9 AS build
+FROM node@sha256:dbb2466ce9312874d6fb2e7424c0b85a11ba3da17d1c322d0760c78c47d031ff AS build
 WORKDIR /src
 
 # The pnpm the lockfile was written with (package.json "packageManager").
