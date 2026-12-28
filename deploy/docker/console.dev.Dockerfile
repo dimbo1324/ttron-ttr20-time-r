@@ -5,7 +5,7 @@
 # forwards /upstream/* to FT12_API_URL, exactly as nginx does in production.
 
 # node:26-bookworm-slim
-FROM node@sha256:0042e17d232a87a2cd485be1da7900fca4d10a4ad11b29e9285da1d2e54798c9
+FROM node@sha256:92161bd46fb90ae229ff170d73c37f231bb152f52d2264b72b8ac5d00c760f21
 WORKDIR /src
 
 RUN npm install -g pnpm@12.23.0
