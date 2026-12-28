@@ -7,7 +7,7 @@
 # still tell what it is.
 
 # golang:1.27-bookworm
-FROM golang@sha256:ce59b41415e2524ae99926fe1f37ce48ba8c194dcbd2a56a65436cdcefa2bd34 AS builder
+FROM golang@sha256:3e9fdd830830e9c6005d172aefd8a14aa1fd193c9975c6cb244b7810173f6d1a AS builder
 WORKDIR /src
 
 ARG SERVICE=ft12-api
